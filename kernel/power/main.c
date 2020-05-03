@@ -16,6 +16,10 @@
 #include <linux/suspend.h>
 
 #include "power.h"
+#if defined(CONFIG_FIH) || defined(CONFIG_FIH_RC2)
+#define SHORT_SLEEP_MSEC 1100
+#endif
+
 
 #ifdef CONFIG_PM_SLEEP
 
@@ -609,6 +613,29 @@ static ssize_t state_store(struct kobject *kobj, struct kobj_attribute *attr,
 	}
 
 	state = decode_state(buf, n);
+#if defined(CONFIG_FIH) || defined(CONFIG_FIH_RC2)
+	if (state < PM_SUSPEND_MAX) {
+		ktime_t ts_entry, ts_exit;
+
+		if (state == PM_SUSPEND_MEM)
+			state = mem_sleep_current;
+
+		ts_entry = ktime_get();
+		error = pm_suspend(state);
+		ts_exit = ktime_get();
+
+		/* Only needed for successful suspend */
+		if (!error) {
+			s64 elapsed_msecs = ktime_to_ms(ktime_sub(ts_exit, ts_entry));
+			if (elapsed_msecs <= SHORT_SLEEP_MSEC)
+				error = -ETIME;
+		}
+	} else if (state == PM_SUSPEND_MAX) {
+		error = hibernate();
+	} else {
+		error = -EINVAL;
+	}
+#else
 	if (state < PM_SUSPEND_MAX) {
 		if (state == PM_SUSPEND_MEM)
 			state = mem_sleep_current;
@@ -619,6 +646,7 @@ static ssize_t state_store(struct kobject *kobj, struct kobj_attribute *attr,
 	} else {
 		error = -EINVAL;
 	}
+#endif
 
  out:
 	pm_autosleep_unlock();
