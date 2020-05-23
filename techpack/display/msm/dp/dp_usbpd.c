@@ -235,6 +235,10 @@ static void dp_usbpd_send_event(struct dp_usbpd_private *pd,
 	}
 }
 
+#ifdef CONFIG_USB_TUSB544
+extern int tusb544_notify_dp_status(bool connected);
+#endif
+
 static void dp_usbpd_connect_cb(struct usbpd_svid_handler *hdlr,
 		bool peer_usb_comm)
 {
@@ -247,6 +251,9 @@ static void dp_usbpd_connect_cb(struct usbpd_svid_handler *hdlr,
 	}
 
 	DP_DEBUG("peer_usb_comm: %d\n", peer_usb_comm);
+#ifdef CONFIG_USB_TUSB544
+	tusb544_notify_dp_status(true);
+#endif
 	pd->dp_usbpd.base.peer_usb_comm = peer_usb_comm;
 	dp_usbpd_send_event(pd, DP_USBPD_EVT_DISCOVER);
 }
@@ -267,6 +274,10 @@ static void dp_usbpd_disconnect_cb(struct usbpd_svid_handler *hdlr)
 
 	if (pd->dp_cb && pd->dp_cb->disconnect)
 		pd->dp_cb->disconnect(pd->dev);
+
+#ifdef CONFIG_USB_TUSB544
+	tusb544_notify_dp_status(false);
+#endif
 }
 
 static int dp_usbpd_validate_callback(u8 cmd,
