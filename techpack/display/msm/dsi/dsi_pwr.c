@@ -6,6 +6,9 @@
 #include <linux/of.h>
 #include <linux/delay.h>
 #include <linux/slab.h>
+#ifdef CONFIG_FIH_RC2
+#include <linux/gpio.h>
+#endif
 
 #include "dsi_pwr.h"
 #include "dsi_parser.h"
@@ -171,6 +174,11 @@ static int dsi_pwr_enable_vregs(struct dsi_regulator_info *regs, bool enable)
 		}
 	} else {
 		for (i = (regs->count - 1); i >= 0; i--) {
+#ifdef CONFIG_FIH_RC2
+			if (i == 0 && !strcmp(regs->vregs[i].vreg_name, "wqhd-vddio")) {
+				gpio_set_value(6, 0); /* Reset pin */
+			}
+#endif
 			vreg = &regs->vregs[i];
 			pre_off_ms = vreg->pre_off_sleep;
 			post_off_ms = vreg->post_off_sleep;

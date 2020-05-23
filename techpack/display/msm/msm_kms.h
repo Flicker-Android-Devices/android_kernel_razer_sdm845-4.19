@@ -42,6 +42,10 @@
 #define MSM_MODE_FLAG_SEAMLESS_POMS			(1<<4)
 /* Request to switch the bit clk */
 #define MSM_MODE_FLAG_SEAMLESS_DYN_CLK			(1<<5)
+#ifdef CONFIG_FIH
+/* Request to update panel timings  */
+#define MSM_MODE_FLAG_SEAMLESS_PANEL_DMS		(1<<6)
+#endif
 
 /* As there are different display controller blocks depending on the
  * snapdragon version, the kms support is split out and the appropriate
@@ -233,6 +237,14 @@ static inline bool msm_is_mode_seamless_dyn_clk(
 	return mode ? (mode->private_flags & MSM_MODE_FLAG_SEAMLESS_DYN_CLK)
 		: false;
 }
+
+#ifdef CONFIG_FIH
+static inline bool msm_is_mode_seamless_panel_dms(const struct drm_display_mode *mode)
+{
+	return mode ? (mode->private_flags & MSM_MODE_FLAG_SEAMLESS_PANEL_DMS)
+		: false;
+}
+#endif
 
 static inline bool msm_needs_vblank_pre_modeset(
 		const struct drm_display_mode *mode)

@@ -321,6 +321,13 @@ struct sde_connector_ops {
 	 */
 	int (*get_panel_vfp)(void *display, int h_active, int v_active);
 
+#ifdef CONFIG_FIH
+	/**
+	 * display_input_boost
+	 */
+	int (*display_input_boost)(void *display, bool enable_boost);
+#endif
+
 	/**
 	 * get_default_lm - returns default number of lm
 	 * @display: Pointer to private display handle

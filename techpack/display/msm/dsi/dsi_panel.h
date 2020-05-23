@@ -225,6 +225,15 @@ struct dsi_panel {
 	int panel_test_gpio;
 	int power_mode;
 	enum dsi_panel_physical_type panel_type;
+#ifdef CONFIG_FIH
+	bool ddic_scaling_en;
+	bool disable_sending_pps;
+
+	u32 pre_switch_vfp;
+	u32 num_idle_frames;
+	u32 cur_num_idle_frames;
+	bool qsync_en;
+#endif
 };
 
 static inline bool dsi_panel_ulps_feature_enabled(struct dsi_panel *panel)
@@ -313,10 +322,15 @@ int dsi_panel_set_backlight(struct dsi_panel *panel, u32 bl_lvl);
 
 int dsi_panel_update_pps(struct dsi_panel *panel);
 
+#ifdef CONFIG_FIH
+int dsi_panel_send_qsync_on_dcs(struct dsi_panel *panel);
+int dsi_panel_send_qsync_off_dcs(struct dsi_panel *panel);
+#else
 int dsi_panel_send_qsync_on_dcs(struct dsi_panel *panel,
 		int ctrl_idx);
 int dsi_panel_send_qsync_off_dcs(struct dsi_panel *panel,
 		int ctrl_idx);
+#endif
 
 int dsi_panel_send_roi_dcs(struct dsi_panel *panel, int ctrl_idx,
 		struct dsi_rect *roi);
@@ -329,6 +343,12 @@ int dsi_panel_mode_switch_to_vid(struct dsi_panel *panel);
 int dsi_panel_switch(struct dsi_panel *panel);
 
 int dsi_panel_post_switch(struct dsi_panel *panel);
+
+#ifdef CONFIG_FIH
+int dsi_panel_set_dfps_vfp_update(struct dsi_panel *panel, u32 force_vfp);
+
+int dsi_panel_set_input_boost(struct dsi_panel *panel, bool enable_boost);
+#endif
 
 void dsi_dsc_pclk_param_calc(struct msm_display_dsc_info *dsc, int intf_width);
 

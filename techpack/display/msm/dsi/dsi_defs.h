@@ -107,6 +107,9 @@ enum dsi_mode_flags {
 	DSI_MODE_FLAG_POMS			= BIT(5),
 	DSI_MODE_FLAG_DYN_CLK			= BIT(6),
 	DSI_MODE_FLAG_DMS_FPS                   = BIT(7),
+#ifdef CONFIG_FIH
+	DSI_MODE_FLAG_PANEL_DMS			= BIT(8),
+#endif
 };
 
 /**
@@ -307,6 +310,10 @@ enum dsi_cmd_set_type {
 	DSI_CMD_SET_POST_TIMING_SWITCH,
 	DSI_CMD_SET_QSYNC_ON,
 	DSI_CMD_SET_QSYNC_OFF,
+#ifdef CONFIG_FIH
+	DSI_CMD_SET_VFP_UPDATE,
+	DSI_CMD_SET_INPUT_BOOST,
+#endif
 	DSI_CMD_SET_MAX
 };
 

@@ -2305,6 +2305,45 @@ static void sde_encoder_misr_configure(struct drm_encoder *drm_enc,
 	}
 }
 
+#if defined(CONFIG_FIH) || defined(CONFIG_FIH_RC2)
+static void _sde_panel_input_boost(struct drm_encoder *drm_enc, bool enable_boost)
+{
+	struct msm_drm_private *priv = NULL;
+	struct drm_connector *conn = NULL, *conn_iter;
+	struct list_head *connector_list;
+	struct sde_kms *sde_kms;
+	struct sde_encoder_virt *sde_enc;
+	struct sde_connector *sde_conn;
+
+	if (!drm_enc || !drm_enc->dev || !drm_enc->dev->dev_private)
+		return;
+
+	priv = drm_enc->dev->dev_private;
+	sde_kms = to_sde_kms(priv->kms);
+	sde_enc = to_sde_encoder_virt(drm_enc);
+
+	connector_list = &drm_enc->dev->mode_config.connector_list;
+	list_for_each_entry(conn_iter, connector_list, head) {
+		if (conn_iter->encoder == drm_enc) {
+			conn = conn_iter;
+			break;
+		}
+	}
+
+	if (!conn) {
+		SDE_ERROR_ENC(sde_enc, "invalid connector state\n");
+		return;
+	}
+
+	sde_conn = to_sde_connector(conn);
+	if (sde_conn && sde_conn->ops.display_input_boost) {
+		int ret = sde_conn->ops.display_input_boost(sde_conn->display, enable_boost);
+		if (ret)
+			SDE_ERROR_ENC(sde_enc, "failed to set the panel input boost\n");
+	}
+}
+#endif
+
 static void sde_encoder_input_event_handler(struct input_handle *handle,
 	unsigned int type, unsigned int code, int value)
 {
@@ -2734,6 +2773,10 @@ static int _sde_encoder_rc_idle(struct drm_encoder *drm_enc,
 				sizeof(struct sde_core_perf_params));
 	}
 
+#if defined(CONFIG_FIH) || defined(CONFIG_FIH_RC2)
+	_sde_panel_input_boost(drm_enc, false);
+#endif
+
 	SDE_EVT32(DRMID(drm_enc), sw_event, sde_enc->rc_state,
 			SDE_ENC_RC_STATE_IDLE, SDE_EVTLOG_FUNC_CASE7);
 	sde_enc->rc_state = SDE_ENC_RC_STATE_IDLE;
@@ -2809,6 +2852,10 @@ static int _sde_encoder_rc_early_wakeup(struct drm_encoder *drm_enc,
 				&sde_enc->delayed_off_work,
 				msecs_to_jiffies(
 				IDLE_POWERCOLLAPSE_IN_EARLY_WAKEUP));
+
+#if defined(CONFIG_FIH) || defined(CONFIG_FIH_RC2)
+		_sde_panel_input_boost(drm_enc, true);
+#endif
 
 		sde_enc->rc_state = SDE_ENC_RC_STATE_ON;
 	}

@@ -1525,6 +1525,53 @@ static int dsi_panel_parse_dfps_caps(struct dsi_panel *panel)
 		goto error;
 	}
 
+#ifdef CONFIG_FIH
+	dfps_caps->dfps_list_len = utils->count_u32_elems(utils->data,
+				  "razer,mdss-dsi-refresh-rates");
+	if (dfps_caps->dfps_list_len > 0) {
+		dfps_caps->dfps_list = kcalloc(dfps_caps->dfps_list_len, sizeof(u32),
+				GFP_KERNEL);
+		if (!dfps_caps->dfps_list) {
+			rc = -ENOMEM;
+			goto error;
+		}
+
+		rc = utils->read_u32_array(utils->data,
+				"razer,mdss-dsi-refresh-rates",
+				dfps_caps->dfps_list,
+				dfps_caps->dfps_list_len);
+		if (rc) {
+			DSI_ERR("[%s] dfps refresh rate list parse failed\n", name);
+			rc = -EINVAL;
+			goto error;
+		}
+	} else {
+		dfps_caps->dfps_list_len = utils->count_u32_elems(utils->data,
+					  "qcom,dsi-supported-dfps-list");
+		if (dfps_caps->dfps_list_len < 1) {
+			DSI_ERR("[%s] dfps refresh list not present\n", name);
+			rc = -EINVAL;
+			goto error;
+		}
+
+		dfps_caps->dfps_list = kcalloc(dfps_caps->dfps_list_len, sizeof(u32),
+				GFP_KERNEL);
+		if (!dfps_caps->dfps_list) {
+			rc = -ENOMEM;
+			goto error;
+		}
+
+		rc = utils->read_u32_array(utils->data,
+				"qcom,dsi-supported-dfps-list",
+				dfps_caps->dfps_list,
+				dfps_caps->dfps_list_len);
+		if (rc) {
+			DSI_ERR("[%s] dfps refresh rate list parse failed\n", name);
+			rc = -EINVAL;
+			goto error;
+		}
+	}
+#else
 	dfps_caps->dfps_list_len = utils->count_u32_elems(utils->data,
 				  "qcom,dsi-supported-dfps-list");
 	if (dfps_caps->dfps_list_len < 1) {
@@ -1549,6 +1596,7 @@ static int dsi_panel_parse_dfps_caps(struct dsi_panel *panel)
 		rc = -EINVAL;
 		goto error;
 	}
+#endif
 	dfps_caps->dfps_support = true;
 
 	/* calculate max and min fps */
@@ -3675,11 +3723,19 @@ int dsi_panel_get_mode_count(struct dsi_panel *panel)
 	 */
 	num_video_modes = num_video_modes * num_bit_clks * num_dfps_rates;
 
+#ifdef CONFIG_FIH
+	if ((panel->panel_mode == DSI_OP_VIDEO_MODE) &&
+			(panel->panel_mode_switch_enabled))
+		num_cmd_modes  = 1;
+	else
+		num_cmd_modes = num_cmd_modes * num_bit_clks * num_dfps_rates;
+#else
 	if ((panel->panel_mode == DSI_OP_VIDEO_MODE) &&
 			(panel->panel_mode_switch_enabled))
 		num_cmd_modes  = 1;
 	else
 		num_cmd_modes = num_cmd_modes * num_bit_clks;
+#endif
 
 	panel->num_display_modes = num_video_modes + num_cmd_modes;
 
@@ -4249,6 +4305,89 @@ exit:
 	return rc;
 }
 
+#ifdef CONFIG_FIH
+int dsi_panel_send_qsync_on_dcs(struct dsi_panel *panel)
+{
+	int rc = 0;
+	struct dsi_cmd_desc *cmds;
+	struct dsi_display_mode *mode;
+	u32 slow_time_ns;
+	u32 default_time_ns;
+	u32 extra_time_ns;
+	u32 total_extra_lines;
+	u32 default_line_time_ns;
+	u8 *payload;
+
+	if (!panel) {
+		pr_err("invalid params\n");
+		return -EINVAL;
+	}
+
+	mutex_lock(&panel->panel_lock);
+
+	mode = panel->cur_mode;
+	if (mode->priv_info->cmd_sets[DSI_CMD_SET_QSYNC_ON].count == 0) {
+		pr_debug("[%s] No commands to be sent for QSYNC_ON\n",
+			 panel->name);
+		goto exit;
+	}
+
+	slow_time_ns = 1000000000 / panel->qsync_caps.qsync_min_fps;
+	default_time_ns = 1000000000 / mode->timing.refresh_rate;
+	extra_time_ns = slow_time_ns - default_time_ns;
+
+	default_line_time_ns = default_time_ns / DSI_V_TOTAL(&mode->timing);
+	total_extra_lines = extra_time_ns / default_line_time_ns;
+
+	cmds = mode->priv_info->cmd_sets[DSI_CMD_SET_QSYNC_ON].cmds;
+	payload = (u8 *)cmds[2].msg.tx_buf;
+	payload[1] = (total_extra_lines >> 8) & 0xff;
+	payload = (u8 *)cmds[3].msg.tx_buf;
+	payload[1] = total_extra_lines & 0xff;
+
+	rc = dsi_panel_tx_cmd_set(panel, DSI_CMD_SET_QSYNC_ON);
+	if (rc)
+		pr_err("[%s] failed to send DSI_CMD_SET_QSYNC_ON cmds rc=%d\n",
+		       panel->name, rc);
+
+	panel->qsync_en = true;
+
+exit:
+	mutex_unlock(&panel->panel_lock);
+	return rc;
+}
+
+int dsi_panel_send_qsync_off_dcs(struct dsi_panel *panel)
+{
+	int rc = 0;
+	struct dsi_display_mode *mode;
+
+	if (!panel) {
+		pr_err("invalid params\n");
+		return -EINVAL;
+	}
+
+	mode = panel->cur_mode;
+	if (mode->priv_info->cmd_sets[DSI_CMD_SET_QSYNC_OFF].count == 0) {
+		pr_debug("[%s] No commands to be sent for QSYNC_OFF\n",
+			 panel->name);
+		return 0;
+	}
+
+	mutex_lock(&panel->panel_lock);
+
+	pr_debug("qsync off\n");
+	rc = dsi_panel_tx_cmd_set(panel, DSI_CMD_SET_QSYNC_OFF);
+	if (rc)
+		pr_err("[%s] failed to send DSI_CMD_SET_QSYNC_OFF cmds rc=%d\n",
+		       panel->name, rc);
+
+	panel->qsync_en = false;
+
+	mutex_unlock(&panel->panel_lock);
+	return rc;
+}
+#else
 int dsi_panel_send_qsync_on_dcs(struct dsi_panel *panel,
 		int ctrl_idx)
 {
@@ -4292,6 +4431,7 @@ int dsi_panel_send_qsync_off_dcs(struct dsi_panel *panel,
 	mutex_unlock(&panel->panel_lock);
 	return rc;
 }
+#endif
 
 int dsi_panel_send_roi_dcs(struct dsi_panel *panel, int ctrl_idx,
 		struct dsi_rect *roi)
@@ -4430,6 +4570,13 @@ int dsi_panel_switch(struct dsi_panel *panel)
 		       panel->name, rc);
 
 	mutex_unlock(&panel->panel_lock);
+
+#ifdef CONFIG_FIH
+	/* Resend the qsync commands if the timing changes */
+	if (!rc && panel->qsync_en) {
+		rc = dsi_panel_send_qsync_on_dcs(panel);
+	}
+#endif
 	return rc;
 }
 
@@ -4605,3 +4752,132 @@ error:
 	mutex_unlock(&panel->panel_lock);
 	return rc;
 }
+
+#ifdef CONFIG_FIH
+int dsi_panel_set_dfps_vfp_update(struct dsi_panel *panel, u32 force_vfp)
+{
+	int count, rc = 0;
+	struct dsi_cmd_desc *cmds;
+	u32 vfp;
+	u8 *payload;
+	struct dsi_display_mode *mode;
+
+	if (!panel || !panel->cur_mode) {
+		pr_err("Invalid params\n");
+		return -EINVAL;
+	}
+
+	mutex_lock(&panel->panel_lock);
+
+	if (panel->panel_mode != DSI_OP_CMD_MODE) {
+		pr_err("[%s] setting vfp update only supported in command mode\n",
+			panel->name);
+		rc = -ENOTSUPP;
+		goto error;
+	}
+
+	mode = panel->cur_mode;
+	count = mode->priv_info->cmd_sets[DSI_CMD_SET_VFP_UPDATE].count;
+	if (count == 0) {
+		pr_debug("[%s] No commands to be sent for VFP_UPDATE\n",
+			 panel->name);
+		goto error;
+	}
+
+	vfp = force_vfp ? force_vfp : mode->timing.v_front_porch;
+	pr_debug("[%s] setting panel vfp: %u\n", panel->name, vfp);
+
+	cmds = mode->priv_info->cmd_sets[DSI_CMD_SET_VFP_UPDATE].cmds;
+	payload = (u8 *)cmds[2].msg.tx_buf;
+	payload[1] = (vfp >> 8) & 0xff;
+	payload = (u8 *)cmds[3].msg.tx_buf;
+	payload[1] = vfp & 0xff;
+
+	rc = dsi_panel_tx_cmd_set(panel, DSI_CMD_SET_VFP_UPDATE);
+	if (rc)
+		pr_err("[%s] failed to send DSI_CMD_SET_VFP_UPDATE cmds, rc=%d\n",
+		       panel->name, rc);
+
+
+error:
+	mutex_unlock(&panel->panel_lock);
+
+	/* Resend the qsync commands if the FPS changes */
+	if (!rc && panel->qsync_en) {
+		rc = dsi_panel_send_qsync_on_dcs(panel);
+	}
+
+	return rc;
+}
+
+int dsi_panel_set_input_boost(struct dsi_panel *panel, bool enable_boost)
+{
+	int count, rc = 0;
+	struct dsi_cmd_desc *cmds;
+	struct dsi_display_mode *mode;
+	u8 *payload;
+	u32 req_idle_frames;
+
+	if (!panel || !panel->cur_mode) {
+		pr_err("Invalid params\n");
+		return -EINVAL;
+	}
+
+	mutex_lock(&panel->panel_lock);
+
+	if (panel->panel_mode != DSI_OP_CMD_MODE) {
+		pr_err("[%s] setting input boost only supported in command mode\n",
+			panel->name);
+		rc = -ENOTSUPP;
+		goto error;
+	}
+
+	if (!panel->panel_initialized) {
+		pr_err("[%s] cannot set input boost when panel is off\n",
+			panel->name);
+		rc = -EFAULT;
+		goto error;
+	}
+
+	mode = panel->cur_mode;
+	count = mode->priv_info->cmd_sets[DSI_CMD_SET_INPUT_BOOST].count;
+	if (count == 0) {
+		pr_debug("[%s] No commands to be sent for INPUT_BOOST\n",
+			 panel->name);
+		goto error;
+	}
+
+	if (panel->qsync_en) {
+		rc = 0;
+		goto error;
+	}
+
+	req_idle_frames = enable_boost ? 0x00 : panel->num_idle_frames;
+	if (panel->cur_num_idle_frames == req_idle_frames) {
+		pr_debug("[%s] idle frames already set to %u\n", panel->name,
+				req_idle_frames);
+		goto error;
+	}
+
+	cmds = mode->priv_info->cmd_sets[DSI_CMD_SET_INPUT_BOOST].cmds;
+	payload = (u8 *) cmds[2].msg.tx_buf;
+	payload[1] = (u8) (req_idle_frames & 0xff);
+
+	pr_debug("[%s] setting panel input boost (en=%d): framedet=%hhu\n",
+			 panel->name, enable_boost ? 1 : 0, payload[1]);
+
+	rc = dsi_panel_tx_cmd_set(panel, DSI_CMD_SET_INPUT_BOOST);
+	if (rc) {
+		pr_err("[%s] failed to send DSI_CMD_SET_INPUT_BOOST cmds, rc=%d\n",
+		       panel->name, rc);
+		goto error;
+	}
+
+	/* Update the current value for number of idle frames */
+	panel->cur_num_idle_frames = req_idle_frames;
+
+error:
+	mutex_unlock(&panel->panel_lock);
+	return rc;
+}
+#endif
