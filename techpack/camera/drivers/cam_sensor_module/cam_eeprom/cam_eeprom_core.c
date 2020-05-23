@@ -14,6 +14,50 @@
 #include "cam_common_util.h"
 #include "cam_packet_util.h"
 
+#if defined(CONFIG_FIH) || defined(CONFIG_FIH_RC2)
+// AF restore data - BU64753 NVL data
+unsigned int g_wide_af_nvl[60] = {0};
+
+int dump_arc_cal_data(uint8_t *memptr)
+{
+	int rc = 0;
+	struct file *filp;
+	struct inode *inode;
+	char filename[] = "/data/vendor/camera/arc_soft.bin";
+	loff_t pos = 0;
+	mm_segment_t oldfs;
+
+	oldfs = get_fs();
+	set_fs(KERNEL_DS);
+
+	filp = filp_open(filename, O_RDWR | O_CREAT, 0777);
+
+	if (PTR_ERR(filp) == -EROFS || PTR_ERR(filp) == -EACCES)
+		CAM_ERR(CAM_EEPROM, "PTR fail");
+
+	if (IS_ERR(filp))
+		CAM_ERR(CAM_EEPROM, "%s open failure", filename);
+	else {
+		inode = file_inode(filp);
+		if (inode && inode->i_size) {
+			// file not empty
+			CAM_ERR(CAM_EEPROM, "%s already dump, skip", filename);
+			filp_close(filp, NULL);
+		} else {
+			// file is empty
+			rc = kernel_write(filp, &memptr[4956],
+					sizeof(uint8_t) * 2048, &pos);
+			CAM_ERR(CAM_EEPROM, "%s dump done", filename);
+			filp_close(filp, NULL);
+		}
+	}
+
+	set_fs(oldfs);
+
+	return rc;
+}
+#endif
+
 #define MAX_READ_SIZE  0x7FFFF
 
 /**
@@ -104,6 +148,9 @@ static int cam_eeprom_read_memory(struct cam_eeprom_ctrl_t *e_ctrl,
 		}
 
 		if (emap[j].mem.valid_size) {
+#if defined(CONFIG_FIH) || defined(CONFIG_FIH_RC2)
+			unsigned int i = 0;
+#endif
 			rc = camera_io_dev_read_seq(&e_ctrl->io_master_info,
 				emap[j].mem.addr, memptr,
 				emap[j].mem.addr_type,
@@ -114,6 +161,17 @@ static int cam_eeprom_read_memory(struct cam_eeprom_ctrl_t *e_ctrl,
 					rc);
 				return rc;
 			}
+#if defined(CONFIG_FIH) || defined(CONFIG_FIH_RC2)
+			if (e_ctrl->io_master_info.cci_client &&
+			    e_ctrl->io_master_info.cci_client->sid == 0x51) {
+				dump_arc_cal_data(memptr);
+				for (i = 0; i < 60; i += 2) {
+					g_wide_af_nvl[i / 2] =
+							(memptr[7005 + i] << 8)
+							| memptr[7006 + i];
+				}
+			}
+#endif
 			memptr += emap[j].mem.valid_size;
 		}
 

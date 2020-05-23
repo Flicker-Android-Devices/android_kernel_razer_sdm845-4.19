@@ -19,7 +19,17 @@ LINUXINCLUDE    += \
 		-include $(srctree)/techpack/camera/config/litocameraconf.h
 endif
 
-ifdef CONFIG_SPECTRA_CAMERA_KONA
+build-camera := $(CONFIG_SPECTRA_CAMERA_KONA)
+ifeq ($(CONFIG_ARCH_SDM845), y)
+ifneq ($(filter y,$(CONFIG_FIH) $(CONFIG_FIH_RC2)),)
+include $(srctree)/techpack/camera/config/sdm845camera.conf
+LINUXINCLUDE    += \
+		-include $(srctree)/techpack/camera/config/sdm845cameraconf.h
+build-camera := $(CONFIG_SPECTRA_CAMERA)
+endif
+endif
+
+ifneq ($(build-camera),)
 # Use USERINCLUDE when you must reference the UAPI directories only.
 USERINCLUDE     += \
                 -I$(srctree)/techpack/camera/include/uapi

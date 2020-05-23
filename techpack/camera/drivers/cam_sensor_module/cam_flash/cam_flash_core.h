@@ -6,6 +6,9 @@
 #ifndef _CAM_FLASH_CORE_H_
 #define _CAM_FLASH_CORE_H_
 
+#if defined(CONFIG_FIH) || defined(CONFIG_FIH_RC2)
+#include <linux/leds-lm3644.h>
+#endif
 #include <media/cam_sensor.h>
 #include "cam_flash_dev.h"
 
