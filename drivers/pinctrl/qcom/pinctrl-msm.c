@@ -570,9 +570,47 @@ static void msm_gpio_dbg_show(struct seq_file *s, struct gpio_chip *chip)
 {
 	unsigned gpio = chip->base;
 	unsigned i;
+#if defined(CONFIG_FIH) || defined(CONFIG_FIH_GPIO)
+	unsigned k;
+	int rc = -1;
+	u32 byte_len = 0;
+	u32 skipped_num = 0;
+	u32 *skipped_gpio = NULL;
+	int skipped = 0;
 
-	for (i = 0; i < chip->ngpio; i++, gpio++)
+	if (of_find_property(chip->parent->of_node, "fih,skipped-gpio-list", &byte_len)) {
+		skipped_gpio = devm_kzalloc(chip->parent, byte_len, GFP_KERNEL);
+		if (skipped_gpio != NULL) {
+			skipped_num = byte_len / sizeof(u32);
+			rc = of_property_read_u32_array(chip->parent->of_node,
+				"fih,skipped-gpio-list",
+				skipped_gpio,
+				skipped_num);
+			if (rc < 0) {
+				pr_err("Error reading fih,skipped-gpio-list rc:%d\n", rc);
+			}
+		}
+	}
+#endif
+
+	for (i = 0; i < chip->ngpio; i++, gpio++) {
+#if defined(CONFIG_FIH) || defined(CONFIG_FIH_GPIO)
+		skipped = 0;
+		if ((skipped_num > 0) && (skipped_gpio != NULL) && (rc == 0)) {
+			for (k = 0; k < skipped_num; ++k) {
+				if (i == skipped_gpio[k]) {
+					pr_err("Skip gpio:%u\n", skipped_gpio[k]);
+					skipped = 1;
+				}
+			}
+		}
+
+		if (skipped == 1) {
+			continue;
+		}
+#endif
 		msm_gpio_dbg_show_one(s, NULL, chip, i, gpio);
+	}
 }
 
 #else
