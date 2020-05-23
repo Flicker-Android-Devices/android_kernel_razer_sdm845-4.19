@@ -116,6 +116,12 @@ extern "C" {
 #define  DRM_MODE_FLAG_PIC_AR_256_135 \
 			(DRM_MODE_PICTURE_ASPECT_256_135<<19)
 
+#ifdef CONFIG_FIH
+#define DRM_MODE_FLAG_DSC_BPC_MASK		(3<<22)
+#define  DRM_MODE_FLAG_DSC_BPC8			(1<<22)
+#define  DRM_MODE_FLAG_DSC_BPC10		(2<<22)
+#endif
+
 #define  DRM_MODE_FLAG_SUPPORTS_RGB		(1<<23)
 
 #define  DRM_MODE_FLAG_SUPPORTS_YUV		(1<<24)

@@ -69,6 +69,10 @@ static void convert_to_dsi_mode(const struct drm_display_mode *drm_mode,
 		dsi_mode->dsi_mode_flags |= DSI_MODE_FLAG_VBLANK_PRE_MODESET;
 	if (msm_is_mode_seamless_dms(drm_mode))
 		dsi_mode->dsi_mode_flags |= DSI_MODE_FLAG_DMS;
+#ifdef CONFIG_FIH
+	if (msm_is_mode_seamless_panel_dms(drm_mode))
+		dsi_mode->dsi_mode_flags |= DSI_MODE_FLAG_PANEL_DMS;
+#endif
 	if (msm_is_mode_seamless_vrr(drm_mode))
 		dsi_mode->dsi_mode_flags |= DSI_MODE_FLAG_VRR;
 	if (msm_is_mode_seamless_poms(drm_mode))
@@ -124,6 +128,10 @@ void dsi_convert_to_drm_mode(const struct dsi_display_mode *dsi_mode,
 		drm_mode->private_flags |= MSM_MODE_FLAG_SEAMLESS_DMS;
 	if (dsi_mode->dsi_mode_flags & DSI_MODE_FLAG_VRR)
 		drm_mode->private_flags |= MSM_MODE_FLAG_SEAMLESS_VRR;
+#ifdef CONFIG_FIH
+	if (dsi_mode->dsi_mode_flags & DSI_MODE_FLAG_PANEL_DMS)
+		drm_mode->private_flags |= MSM_MODE_FLAG_SEAMLESS_PANEL_DMS;
+#endif
 	if (dsi_mode->dsi_mode_flags & DSI_MODE_FLAG_POMS)
 		drm_mode->private_flags |= MSM_MODE_FLAG_SEAMLESS_POMS;
 	if (dsi_mode->dsi_mode_flags & DSI_MODE_FLAG_DYN_CLK)
@@ -133,6 +141,23 @@ void dsi_convert_to_drm_mode(const struct dsi_display_mode *dsi_mode,
 		drm_mode->flags |= DRM_MODE_FLAG_PHSYNC;
 	if (dsi_mode->timing.v_sync_polarity)
 		drm_mode->flags |= DRM_MODE_FLAG_PVSYNC;
+
+#ifdef CONFIG_FIH
+	if (dsi_mode->timing.dsc_enabled) {
+		drm_mode->flags &= ~DRM_MODE_FLAG_DSC_BPC_MASK;
+		switch (dsi_mode->timing.dsc->bpc) {
+		case 8:
+			drm_mode->flags |= DRM_MODE_FLAG_DSC_BPC8;
+			break;
+		case 10:
+			drm_mode->flags |= DRM_MODE_FLAG_DSC_BPC10;
+			break;
+		default:
+			pr_warn("Unsupported dsc bpc mode: %d\n",
+					dsi_mode->timing.dsc->bpc);
+		}
+	}
+#endif
 
 	if (dsi_mode->panel_mode == DSI_OP_VIDEO_MODE)
 		drm_mode->flags |= DRM_MODE_FLAG_VID_MODE_PANEL;
@@ -428,6 +453,12 @@ static bool dsi_bridge_mode_fixup(struct drm_bridge *bridge,
 			(!crtc_state->active_changed ||
 			 display->is_cont_splash_enabled)) {
 			dsi_mode.dsi_mode_flags |= DSI_MODE_FLAG_DMS;
+#ifdef CONFIG_FIH
+			/* Trigger panel timings update only if resolution changes. */
+			if (cur_dsi_mode.timing.h_active != dsi_mode.timing.h_active ||
+				cur_dsi_mode.timing.v_active != dsi_mode.timing.v_active)
+				dsi_mode.dsi_mode_flags |= DSI_MODE_FLAG_PANEL_DMS;
+#endif
 
 			SDE_EVT32(SDE_EVTLOG_FUNC_CASE2,
 				dsi_mode.timing.h_active,
@@ -1030,7 +1061,18 @@ int dsi_conn_post_kickoff(struct drm_connector *connector,
 			dsi_ctrl_setup_avr(display->ctrl[i].ctrl, enable);
 	}
 
+#ifdef CONFIG_FIH
+	rc = dsi_display_post_kickoff(display);
+
+	if (adj_mode.dsi_mode_flags & DSI_MODE_FLAG_DMS) {
+		c_bridge->dsi_mode.dsi_mode_flags &=
+			~(DSI_MODE_FLAG_DMS | DSI_MODE_FLAG_PANEL_DMS);
+	}
+
+	return rc;
+#else
 	return 0;
+#endif
 }
 
 struct dsi_bridge *dsi_drm_bridge_init(struct dsi_display *display,

@@ -203,7 +203,13 @@ struct dsi_display {
 	struct mutex display_lock;
 	int disp_te_gpio;
 	bool is_te_irq_enabled;
+#ifdef CONFIG_FIH
+	struct completion te_compl;
+	int te_gpio_prev_val;
+	int te_gpio_trigger_val;
+#else
 	struct completion esd_te_gate;
+#endif
 
 	u32 ctrl_count;
 	struct dsi_display_ctrl ctrl[MAX_DSI_CTRLS_PER_DISPLAY];
@@ -227,6 +233,9 @@ struct dsi_display {
 	/* dynamic DSI clock info*/
 	u32  cached_clk_rate;
 	atomic_t clkrate_change_pending;
+#ifdef CONFIG_FIH
+	atomic_t vfp_update_pending;
+#endif
 
 	struct dsi_display_clk_info clock_info;
 	struct dsi_host_config config;
@@ -734,5 +743,21 @@ int dsi_display_cont_splash_config(void *display);
  */
 int dsi_display_get_panel_vfp(void *display,
 	int h_active, int v_active);
+
+#ifdef CONFIG_FIH
+/*
+ * dsi_display_post_kickoff - program post kickoff-time features
+ * @display: Pointer to private display structure
+ * Returns: Zero on success
+ */
+int dsi_display_post_kickoff(struct dsi_display *display);
+
+/**
+ * dsi_display_set_input_boost() - sets the input boost for the panel
+ *
+ * Return: error code.
+ */
+int dsi_display_set_input_boost(void *display, bool enable_boost);
+#endif
 
 #endif /* _DSI_DISPLAY_H_ */

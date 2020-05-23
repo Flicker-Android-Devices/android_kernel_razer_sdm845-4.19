@@ -960,7 +960,11 @@ static int _get_tearcheck_threshold(struct sde_encoder_phys *phys_enc,
 			goto exit;
 		}
 
+#ifdef CONFIG_FIH
+		if (qsync_min_fps > default_fps) {
+#else
 		if (qsync_min_fps >= default_fps) {
+#endif
 			SDE_ERROR_CMDENC(cmd_enc,
 				"qsync fps:%d must be less than default:%d\n",
 				qsync_min_fps, default_fps);
@@ -1909,6 +1913,20 @@ static void sde_encoder_phys_cmd_setup_vsync_source(
 				vsync_source);
 }
 
+#ifdef CONFIG_FIH
+static void sde_encoder_phys_cmd_handle_post_kickoff(
+		struct sde_encoder_phys *phys_enc)
+{
+	if (!phys_enc || !phys_enc->hw_pp) {
+		SDE_ERROR("invalid encoder\n");
+		return;
+	}
+
+	phys_enc->cached_mode.private_flags &=
+		~(MSM_MODE_FLAG_SEAMLESS_PANEL_DMS | MSM_MODE_FLAG_SEAMLESS_DMS);
+}
+#endif
+
 static void sde_encoder_phys_cmd_init_ops(struct sde_encoder_phys_ops *ops)
 {
 	ops->prepare_commit = sde_encoder_phys_cmd_prepare_commit;
@@ -1923,6 +1941,9 @@ static void sde_encoder_phys_cmd_init_ops(struct sde_encoder_phys_ops *ops)
 	ops->control_vblank_irq = sde_encoder_phys_cmd_control_vblank_irq;
 	ops->wait_for_commit_done = sde_encoder_phys_cmd_wait_for_commit_done;
 	ops->prepare_for_kickoff = sde_encoder_phys_cmd_prepare_for_kickoff;
+#ifdef CONFIG_FIH
+	ops->handle_post_kickoff = sde_encoder_phys_cmd_handle_post_kickoff;
+#endif
 	ops->wait_for_tx_complete = sde_encoder_phys_cmd_wait_for_tx_complete;
 	ops->wait_for_vblank = sde_encoder_phys_cmd_wait_for_vblank;
 	ops->trigger_flush = sde_encoder_helper_trigger_flush;
