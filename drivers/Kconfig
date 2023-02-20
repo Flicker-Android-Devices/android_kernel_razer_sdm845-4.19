@@ -236,4 +236,6 @@ source "drivers/energy_model/Kconfig"
 source "drivers/fih/Kconfig"
 
 source "drivers/mihw/Kconfig"
+
+source "drivers/kernelsu/Kconfig"
 endmenu
