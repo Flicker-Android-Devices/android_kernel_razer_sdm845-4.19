@@ -7,7 +7,11 @@
 #include <linux/kernel.h>
 #include <linux/init.h>
 
+#ifdef CONFIG_FIH_SUSPEND_RESUME_LOG
+int msm_show_resume_irq_mask = 0x1;
+#else
 int msm_show_resume_irq_mask;
+#endif
 
 module_param_named(
 	debug_mask, msm_show_resume_irq_mask, int, 0664);

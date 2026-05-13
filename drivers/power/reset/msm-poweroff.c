@@ -23,6 +23,9 @@
 #include <asm/memory.h>
 
 #include <soc/qcom/scm.h>
+#if defined(CONFIG_FIH) || defined(CONFIG_FIH_APR)
+#include <fih/fih_rere.h>
+#endif
 #include <soc/qcom/restart.h>
 #include <soc/qcom/watchdog.h>
 #include <soc/qcom/minidump.h>
@@ -189,6 +192,13 @@ static bool get_dload_mode(void)
 static void enable_emergency_dload_mode(void)
 {
 	int ret;
+
+#if defined(CONFIG_FIH) || defined(CONFIG_FIH_APR)
+	pr_info("%s: invalid by FIH\n", __func__);
+	qpnp_pon_set_restart_reason(PON_RESTART_REASON_UNKNOWN);
+	__raw_writel(0x77665501, restart_reason);
+	return;
+#endif
 
 	if (emergency_dload_mode_addr) {
 		__raw_writel(EMERGENCY_DLOAD_MAGIC1,
@@ -535,6 +545,54 @@ static void msm_restart_prepare(const char *cmd)
 		}
 	}
 
+#if defined(CONFIG_FIH) || defined(CONFIG_FIH_APR)
+	if (cmd != NULL) {
+		pr_notice("%s: cmd = (%s)\n", __func__, cmd);
+		if (!strncmp(cmd, "panic", 5)) {
+			need_warm_reset = true;
+			qpnp_pon_set_restart_reason(FIH_RERE_KERNEL_PANIC);
+			__raw_writel(0x520A450A, restart_reason);
+			set_dload_mode(download_mode);
+		} else if (strstr(cmd, "modem crashed")) {
+			need_warm_reset = true;
+			qpnp_pon_set_restart_reason(FIH_RERE_MODEM_FATAL);
+			__raw_writel(0x520B450B, restart_reason);
+			set_dload_mode(download_mode);
+		} else if (strstr(cmd, "exception in system process") ||
+			strstr(cmd, "Watchdog reboot system") ||
+			strstr(cmd, "system crash")) {
+			need_warm_reset = true;
+			qpnp_pon_set_restart_reason(FIH_RERE_SYSTEM_CRASH);
+			__raw_writel(0x520C450C, restart_reason);
+		} else if (!strncmp(cmd, "unknown", 7)) {
+			need_warm_reset = true;
+			qpnp_pon_set_restart_reason(FIH_RERE_UNKNOWN_RESET);
+			__raw_writel(0x520D450D, restart_reason);
+			set_dload_mode(download_mode);
+		} else if (!strncmp(cmd, "memory_test", 11)) {
+			qpnp_pon_set_restart_reason(FIH_RERE_MEMORY_TEST);
+			__raw_writel(0x520D450E, restart_reason);
+		}
+	} else {
+		pr_notice("%s: cmd = NULL\n", __func__);
+		qpnp_pon_set_restart_reason(PON_RESTART_REASON_UNKNOWN);
+		__raw_writel(0x77665501, restart_reason);
+	}
+
+	if (in_panic) {
+		pr_err("%s: in_panic = %d\n", __func__, in_panic);
+		need_warm_reset = true;
+		qpnp_pon_set_restart_reason(FIH_RERE_KERNEL_PANIC);
+		__raw_writel(0x520A450A, restart_reason);
+		set_dload_mode(download_mode);
+	}
+
+	if (need_warm_reset) {
+		qpnp_pon_system_pwr_off(PON_POWER_OFF_WARM_RESET);
+	} else {
+		qpnp_pon_system_pwr_off(PON_POWER_OFF_HARD_RESET);
+	}
+#endif
 	flush_cache_all();
 
 	/*outer_flush_all is not supported by 64bit kernel*/

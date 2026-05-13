@@ -32,6 +32,10 @@
 #include <linux/sysfs.h>
 #include <asm/sections.h>
 #include <soc/qcom/minidump.h>
+#if defined(CONFIG_FIH) || defined(CONFIG_FIH_APR)
+#include <fih/fih_rere.h>
+#include <linux/input/qpnp-power-on.h>
+#endif
 
 #define PANIC_TIMER_STEP 100
 #define PANIC_BLINK_SPD 18
@@ -247,6 +251,15 @@ void panic(const char *fmt, ...)
 	dump_stack_minidump(0);
 	if (vendor_panic_cb)
 		vendor_panic_cb(0);
+#if defined(CONFIG_FIH) || defined(CONFIG_FIH_APR)
+	if (strstr(fmt, "modem")) {
+		pr_err("FIH_APR: MODEM_FATAL\n");
+		qpnp_pon_set_restart_reason(FIH_RERE_MODEM_FATAL);
+	} else {
+		pr_err("FIH_APR: KERNEL_PANIC\n");
+		qpnp_pon_set_restart_reason(FIH_RERE_KERNEL_PANIC);
+	}
+#endif
 	pr_emerg("Kernel panic - not syncing: %s\n", buf);
 #ifdef CONFIG_DEBUG_BUGVERBOSE
 	/*
