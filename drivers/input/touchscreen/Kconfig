@@ -1326,8 +1326,8 @@ source "drivers/input/touchscreen/st/Kconfig"
 
 config TOUCHSCREEN_SYNAPTICS_DSX
 	bool "Synaptics DSX Touchscreen Driver"
-	depends on I2C
-	default y
+	depends on I2C && !TOUCHSCREEN_SYNAPTICS_3708
+	default y if !TOUCHSCREEN_SYNAPTICS_3708
 	help
 	  Say Y here if you have a Synaptics Touchscreen.
 
@@ -1355,5 +1355,7 @@ source "drivers/input/touchscreen/synaptics_tcm/Kconfig"
 source "drivers/input/touchscreen/focaltech_touch/Kconfig"
 
 source "drivers/input/touchscreen/nt36xxx/Kconfig"
+
+source "drivers/input/touchscreen/synaptics_3708/Kconfig"
 
 endif
