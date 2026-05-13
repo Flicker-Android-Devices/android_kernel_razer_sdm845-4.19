@@ -40,6 +40,13 @@
 #define MAX_SSR_REASON_LEN	256U
 #define STOP_ACK_TIMEOUT_MS	1000
 
+#if defined(CONFIG_FIH) || defined(CONFIG_FIH_MFR)
+#include <fih/fih_mfr.h>
+#endif
+#if defined(CONFIG_FIH) || defined(CONFIG_FIH_RC2)
+char fih_failure_reason[MAX_SSR_REASON_LEN];
+#endif
+
 #define subsys_to_drv(d) container_of(d, struct modem_data, subsys_desc)
 
 static void log_modem_sfr(struct modem_data *drv)
@@ -63,6 +70,13 @@ static void log_modem_sfr(struct modem_data *drv)
 
 	strlcpy(reason, smem_reason, min(size, (size_t)MAX_SSR_REASON_LEN));
 	pr_err("modem subsystem failure reason: %s.\n", reason);
+
+#if defined(CONFIG_FIH) || defined(CONFIG_FIH_RC2)
+#ifdef CONFIG_FIH_MFR
+	fih_mfr_update(reason);
+#endif
+	strlcpy(fih_failure_reason, smem_reason, min(size, (size_t)MAX_SSR_REASON_LEN));
+#endif
 }
 
 static void restart_modem(struct modem_data *drv)
@@ -232,6 +246,10 @@ static int pil_subsys_init(struct modem_data *drv,
 					struct platform_device *pdev)
 {
 	int ret = -EINVAL;
+
+#if defined(CONFIG_FIH) || defined(CONFIG_FIH_RC2)
+	fih_failure_reason[0] = '\0';
+#endif
 
 	drv->subsys_desc.name = "modem";
 	drv->subsys_desc.dev = &pdev->dev;

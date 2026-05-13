@@ -32,6 +32,11 @@
 #include "peripheral-loader.h"
 #include "pil-q6v5.h"
 #include "pil-msa.h"
+#if defined(CONFIG_FIH) || defined(CONFIG_FIH_NV)
+#include <fih/fih_mem.h>
+static bool fih_nv_assigned = false;
+#endif
+
 
 /* Q6 Register Offsets */
 #define QDSP6SS_RST_EVB			0x010
@@ -663,6 +668,25 @@ int pil_mss_reset_load_mba(struct pil_desc *pil)
 	const u8 *data;
 	struct device *dma_dev = md->mba_mem_dev_fixed ?: &md->mba_mem_dev;
 
+	#if defined(CONFIG_FIH) || defined(CONFIG_FIH_NV)
+	pr_notice("%s: %s\n", __func__, pil->name);
+	if (!(strncmp(pil->name, "modem", sizeof(char)*5))) {
+		if (!fih_nv_assigned) {
+			pr_notice("%s: Assign %s memory 0x%08x 0x%08x (initial)\n",
+				__func__, pil->name, FIH_MEM_NV_MDM_ADDR, FIH_MEM_NV_MDM_SIZE);
+			ret = pil_assign_mem_to_subsys_and_linux(pil, FIH_MEM_NV_MDM_ADDR, FIH_MEM_NV_MDM_SIZE);
+			if (ret) {
+				pr_err("Failed to assign %s memory, ret = %d\n", pil->name, ret);
+				fih_nv_assigned = false;
+				return ret;
+			}
+			fih_nv_assigned = true;
+		} else {
+			pr_notice("%s: Assign %s memory 0x%08x 0x%08x (re-init)\n",
+				__func__, pil->name, FIH_MEM_NV_MDM_ADDR, FIH_MEM_NV_MDM_SIZE);
+		}
+	}
+#endif
 	trace_pil_func(__func__);
 	if (drv->mba_dp_virt && md->mba_mem_dev_fixed)
 		goto mss_reset;
