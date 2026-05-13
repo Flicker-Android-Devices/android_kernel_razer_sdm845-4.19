@@ -40,6 +40,11 @@ else
     endif
 endif
 
+ifneq ($(filter y,$(CONFIG_FIH) $(CONFIG_FIH_RC2)),)
+subdir-y += fih
+endif
+
+
 dtb-$(CONFIG_OF_ALL_DTBS) := $(patsubst $(dtstree)/%.dts,%.dtb, $(foreach d,$(subdir), $(wildcard $(dtstree)/$(d)/*.dts)))
 
 always		:= $(dtb-y)
