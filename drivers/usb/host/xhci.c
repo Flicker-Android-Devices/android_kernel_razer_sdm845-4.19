@@ -85,6 +85,9 @@ int xhci_handshake_check_state(struct xhci_hcd *xhci,
 		void __iomem *ptr, u32 mask, u32 done, u64 timeout_us)
 {
 	u32	result;
+#ifdef CONFIG_FIH
+	unsigned long timeout = jiffies + usecs_to_jiffies(timeout_us);
+#endif
 
 	do {
 		result = readl_relaxed(ptr);
@@ -98,7 +101,11 @@ int xhci_handshake_check_state(struct xhci_hcd *xhci,
 			return 0;
 		udelay(1);
 		timeout_us--;
+#ifdef CONFIG_FIH
+	} while ((timeout_us > 0) && time_before(jiffies, timeout));
+#else
 	} while (timeout_us > 0);
+#endif
 	return -ETIMEDOUT;
 }
 
