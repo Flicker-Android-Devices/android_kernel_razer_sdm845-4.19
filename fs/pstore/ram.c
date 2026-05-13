@@ -35,6 +35,9 @@
 #include <linux/pstore_ram.h>
 #include <linux/of.h>
 #include <linux/of_address.h>
+#if defined(CONFIG_FIH) || defined(CONFIG_FIH_RC2)
+#include <fih/fih_mem.h>
+#endif
 
 #define RAMOOPS_KERNMSG_HDR "===="
 #define MIN_MEM_SIZE 4096UL
@@ -973,6 +976,14 @@ static void __init ramoops_register_dummy(void)
 static int __init ramoops_init(void)
 {
 	int ret;
+
+#if defined(CONFIG_FIH) || defined(CONFIG_FIH_RC2)
+	mem_size = FIH_MEM_PSTORE_SIZE;
+	mem_address = FIH_MEM_PSTORE_ADDR;
+	ramoops_console_size = 256 * 1024UL;
+	ramoops_ftrace_size = 256 * 1024UL;
+	ramoops_pmsg_size = 512 * 1024UL;
+#endif
 
 	ramoops_register_dummy();
 	ret = platform_driver_register(&ramoops_driver);

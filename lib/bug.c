@@ -46,6 +46,10 @@
 #include <linux/kernel.h>
 #include <linux/bug.h>
 #include <linux/sched.h>
+#if defined(CONFIG_FIH) || defined(CONFIG_FIH_APR)
+#include <fih/fih_rere.h>
+#include <linux/input/qpnp-power-on.h>
+#endif
 #include <linux/rculist.h>
 
 extern struct bug_entry __start___bug_table[], __stop___bug_table[];
@@ -186,6 +190,10 @@ enum bug_trap_type report_bug(unsigned long bugaddr, struct pt_regs *regs)
 	}
 
 	printk(KERN_DEFAULT CUT_HERE);
+#if defined(CONFIG_FIH) || defined(CONFIG_FIH_APR)
+	pr_err("FIH_APR: KERNEL_BUG\n");
+	qpnp_pon_set_restart_reason(FIH_RERE_KERNEL_BUG);
+#endif
 
 	if (file)
 		pr_crit("kernel BUG at %s:%u!\n", file, line);

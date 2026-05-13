@@ -343,6 +343,9 @@ int pstore_mkfile(struct dentry *root, struct pstore_record *record)
 	case PSTORE_TYPE_CONSOLE:
 		scnprintf(name, sizeof(name), "console-%s-%llu",
 			  record->psi->name, record->id);
+#if defined(CONFIG_FIH) || defined(CONFIG_FIH_RC2)
+		if (0 == record->id) scnprintf(name, sizeof(name), "console-%s", record->psi->name);
+#endif
 		break;
 	case PSTORE_TYPE_FTRACE:
 		scnprintf(name, sizeof(name), "ftrace-%s-%llu",
