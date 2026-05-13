@@ -116,6 +116,9 @@ enum nfcc_chip_variant {
 	NFCC_NQ_210			= 0x48,	/**< NFCC NQ210 */
 	NFCC_NQ_220			= 0x58,	/**< NFCC NQ220 */
 	NFCC_NQ_310			= 0x40,	/**< NFCC NQ310 */
+#if defined(CONFIG_FIH) || defined(CONFIG_FIH_RC2)
+	NFCC_NQ_310_B0			= 0x41,	/**< NFCC NQ310_B0 */
+#endif
 	NFCC_NQ_330			= 0x51,	/**< NFCC NQ330 */
 	NFCC_SN100_A			= 0xa3,	/**< NFCC SN100_A */
 	NFCC_SN100_B			= 0xa4,	/**< NFCC SN100_B */
