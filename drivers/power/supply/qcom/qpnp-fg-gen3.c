@@ -17,6 +17,9 @@
 #include <linux/qpnp/qpnp-misc.h>
 #include "fg-core.h"
 #include "fg-reg.h"
+#if defined(CONFIG_FIH_BATTERY)
+#include "fih-battery-bbs.h"
+#endif /* CONFIG_FIH_BATTERY */
 
 #define FG_GEN3_DEV_NAME	"qcom,fg-gen3"
 
@@ -824,6 +827,9 @@ static int fg_get_batt_profile(struct fg_dev *fg)
 
 	if (!profile_node) {
 		pr_err("couldn't find profile handle\n");
+#if defined(CONFIG_FIH_BATTERY) && defined(BBS_LOG)
+		BBS_BATTERY_ID_MISS();
+#endif /* CONFIG_FIH_BATTERY */
 		return -ENODATA;
 	}
 
@@ -2858,6 +2864,9 @@ static void profile_load_work(struct work_struct *work)
 	struct fg_gen3_chip *chip = container_of(fg, struct fg_gen3_chip, fg);
 	u8 buf[2], val;
 	int rc;
+#ifdef CONFIG_FIH
+	int msoc = -1, volt_uv = -1, batt_temp = -1;
+#endif
 
 	vote(fg->awake_votable, PROFILE_LOAD, true, 0);
 
@@ -2958,6 +2967,17 @@ out:
 		fg_stay_awake(fg, FG_STATUS_NOTIFY_WAKE);
 		schedule_work(&fg->status_change_work);
 	}
+
+#ifdef CONFIG_FIH
+	rc = fg_get_battery_voltage(fg, &volt_uv);
+	if (!rc)
+		rc = fg_get_prop_capacity(fg, &msoc);
+
+	if (!rc)
+		rc = fg_get_battery_temp(fg, &batt_temp);
+	pr_info("Battery SOC:%d voltage: %duV temp: %d id: %dKOhms\n",
+				msoc, volt_uv, batt_temp, fg->batt_id_ohms / 1000);
+#endif
 }
 
 static void sram_dump_work(struct work_struct *work)

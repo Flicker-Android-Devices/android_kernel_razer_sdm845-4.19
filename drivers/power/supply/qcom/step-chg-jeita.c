@@ -242,7 +242,11 @@ static int get_step_chg_jeita_setting_from_profile(struct step_chg_info *chip)
 	handle = of_get_property(chip->dev->of_node,
 			"qcom,battery-data", NULL);
 	if (!handle) {
+#ifdef CONFIG_FIH
+		pr_err("ignore getting sw-jeita/step charging settings from profile\n");
+#else
 		pr_debug("ignore getting sw-jeita/step charging settings from profile\n");
+#endif
 		return 0;
 	}
 
@@ -339,10 +343,25 @@ static int get_step_chg_jeita_setting_from_profile(struct step_chg_info *chip)
 			chip->soc_based_step_chg ? 100 : max_fv_uv,
 			max_fcc_ma * 1000);
 	if (rc < 0) {
+#ifdef CONFIG_FIH
+		pr_err("Read qcom,step-chg-ranges failed from battery profile, rc=%d\n",
+					rc);
+#else
 		pr_debug("Read qcom,step-chg-ranges failed from battery profile, rc=%d\n",
 					rc);
+#endif
 		chip->step_chg_cfg_valid = false;
 	}
+
+#if defined(CONFIG_FIH_BATTERY)
+	{
+		u32 fih_hys;
+		if (!of_property_read_u32(profile_node, "fih,step-chg-hysteresis", &fih_hys)) {
+			chip->step_chg_config->param.rise_hys = fih_hys;
+			chip->step_chg_config->param.fall_hys = fih_hys;
+		}
+	}
+#endif /* CONFIG_FIH_BATTERY */
 
 	chip->sw_jeita_cfg_valid = true;
 	rc = read_range_data_from_node(profile_node,
@@ -373,6 +392,18 @@ static int get_step_chg_jeita_setting_from_profile(struct step_chg_info *chip)
 					rc);
 		chip->sw_jeita_cfg_valid = false;
 	}
+
+#if defined(CONFIG_FIH_BATTERY)
+	{
+		u32 fih_hys;
+		if (!of_property_read_u32(profile_node, "fih,jeita-hysteresis", &fih_hys)) {
+			chip->jeita_fcc_config->param.rise_hys = fih_hys;
+			chip->jeita_fcc_config->param.fall_hys = fih_hys;
+			chip->jeita_fv_config->param.rise_hys = fih_hys;
+			chip->jeita_fv_config->param.fall_hys = fih_hys;
+		}
+	}
+#endif /* CONFIG_FIH_BATTERY */
 
 	if (of_property_read_bool(profile_node, "qcom,jeita-fcc-scaling")) {
 
@@ -432,8 +463,13 @@ static void get_config_work(struct work_struct *work)
 		if (rc == -ENODEV || rc == -EBUSY) {
 			if (chip->get_config_retry_count++
 					< GET_CONFIG_RETRY_COUNT) {
+#ifdef CONFIG_FIH
+				pr_err("bms_psy is not ready, retry: %d\n",
+						chip->get_config_retry_count);
+#else
 				pr_debug("bms_psy is not ready, retry: %d\n",
 						chip->get_config_retry_count);
+#endif
 				goto reschedule;
 			}
 		}
@@ -441,6 +477,23 @@ static void get_config_work(struct work_struct *work)
 
 	chip->config_is_read = true;
 
+#ifdef CONFIG_FIH
+	for (i = 0; i < MAX_STEP_CHG_ENTRIES; i++)
+		pr_err("step-chg-cfg: %duV(SoC) ~ %duV(SoC), %duA\n",
+			chip->step_chg_config->fcc_cfg[i].low_threshold,
+			chip->step_chg_config->fcc_cfg[i].high_threshold,
+			chip->step_chg_config->fcc_cfg[i].value);
+	for (i = 0; i < MAX_STEP_CHG_ENTRIES; i++)
+		pr_err("jeita-fcc-cfg: %ddecidegree ~ %ddecidegre, %duA\n",
+			chip->jeita_fcc_config->fcc_cfg[i].low_threshold,
+			chip->jeita_fcc_config->fcc_cfg[i].high_threshold,
+			chip->jeita_fcc_config->fcc_cfg[i].value);
+	for (i = 0; i < MAX_STEP_CHG_ENTRIES; i++)
+		pr_err("jeita-fv-cfg: %ddecidegree ~ %ddecidegre, %duV\n",
+			chip->jeita_fv_config->fv_cfg[i].low_threshold,
+			chip->jeita_fv_config->fv_cfg[i].high_threshold,
+			chip->jeita_fv_config->fv_cfg[i].value);
+#else
 	for (i = 0; i < MAX_STEP_CHG_ENTRIES; i++)
 		pr_debug("step-chg-cfg: %duV(SoC) ~ %duV(SoC), %duA\n",
 			chip->step_chg_config->fcc_cfg[i].low_threshold,
@@ -456,6 +509,7 @@ static void get_config_work(struct work_struct *work)
 			chip->jeita_fv_config->fv_cfg[i].low_threshold,
 			chip->jeita_fv_config->fv_cfg[i].high_threshold,
 			chip->jeita_fv_config->fv_cfg[i].value);
+#endif
 
 	return;
 
@@ -873,8 +927,13 @@ static int handle_battery_insertion(struct step_chg_info *chip)
 
 	if (chip->batt_missing != (!pval.intval)) {
 		chip->batt_missing = !pval.intval;
+#ifdef CONFIG_FIH
+		pr_err("battery %s detected\n",
+				chip->batt_missing ? "removal" : "insertion");
+#else
 		pr_debug("battery %s detected\n",
 				chip->batt_missing ? "removal" : "insertion");
+#endif
 		if (chip->batt_missing) {
 			chip->step_chg_cfg_valid = false;
 			chip->sw_jeita_cfg_valid = false;
