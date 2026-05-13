@@ -6,6 +6,19 @@ obj-$(CONFIG_LEDS_CLASS)		+= led-class.o
 obj-$(CONFIG_LEDS_CLASS_FLASH)		+= led-class-flash.o
 obj-$(CONFIG_LEDS_TRIGGERS)		+= led-triggers.o
 
+ccflags-$(CONFIG_LEDS_LM3644) += -I$(srctree)/techpack/camera/include
+ccflags-$(CONFIG_LEDS_LM3644) += -I$(srctree)/techpack/camera/include/uapi
+ccflags-$(CONFIG_LEDS_LM3644) += -I$(srctree)/techpack/camera/drivers/cam_core
+ccflags-$(CONFIG_LEDS_LM3644) += -I$(srctree)/techpack/camera/drivers/cam_req_mgr
+ccflags-$(CONFIG_LEDS_LM3644) += -I$(srctree)/techpack/camera/drivers/cam_smmu
+ccflags-$(CONFIG_LEDS_LM3644) += -I$(srctree)/techpack/camera/drivers/cam_sync
+ccflags-$(CONFIG_LEDS_LM3644) += -I$(srctree)/techpack/camera/drivers/cam_utils
+ccflags-$(CONFIG_LEDS_LM3644) += -I$(srctree)/techpack/camera/drivers/cam_sensor_module/cam_sensor
+ccflags-$(CONFIG_LEDS_LM3644) += -I$(srctree)/techpack/camera/drivers/cam_sensor_module/cam_cci
+ccflags-$(CONFIG_LEDS_LM3644) += -I$(srctree)/techpack/camera/drivers/cam_sensor_module/cam_sensor_utils
+ccflags-$(CONFIG_LEDS_LM3644) += -I$(srctree)/techpack/camera/drivers/cam_cpas/include
+ccflags-$(CONFIG_LEDS_LM3644) += -I$(srctree)/techpack/camera/drivers/cam_sensor_module/cam_sensor_io
+
 # LED Platform Drivers
 obj-$(CONFIG_LEDS_88PM860X)		+= leds-88pm860x.o
 obj-$(CONFIG_LEDS_AAT1290)		+= leds-aat1290.o
@@ -20,6 +33,7 @@ obj-$(CONFIG_LEDS_LOCOMO)		+= leds-locomo.o
 obj-$(CONFIG_LEDS_LM3530)		+= leds-lm3530.o
 obj-$(CONFIG_LEDS_LM3533)		+= leds-lm3533.o
 obj-$(CONFIG_LEDS_LM3642)		+= leds-lm3642.o
+obj-$(CONFIG_LEDS_LM3644)		+= leds-lm3644.o
 obj-$(CONFIG_LEDS_MIKROTIK_RB532)	+= leds-rb532.o
 obj-$(CONFIG_LEDS_S3C24XX)		+= leds-s3c24xx.o
 obj-$(CONFIG_LEDS_NET48XX)		+= leds-net48xx.o
