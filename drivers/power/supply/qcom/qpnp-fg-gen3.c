@@ -17,6 +17,9 @@
 #include <linux/qpnp/qpnp-misc.h>
 #include "fg-core.h"
 #include "fg-reg.h"
+#if defined(CONFIG_FIH_BATTERY)
+#include "fih-battery-bbs.h"
+#endif /* CONFIG_FIH_BATTERY */
 
 #define FG_GEN3_DEV_NAME	"qcom,fg-gen3"
 
@@ -817,6 +820,10 @@ static int fg_get_batt_profile(struct fg_dev *fg)
 		return -ENXIO;
 	}
 
+#if defined(CONFIG_FIH_BATTERY) && defined(BBS_LOG)
+	BBS_BATTERY_ID(fg->batt_id_ohms);
+#endif
+
 	profile_node = of_batterydata_get_best_profile(batt_node,
 				fg->batt_id_ohms / 1000, NULL);
 	if (IS_ERR(profile_node))
@@ -824,6 +831,9 @@ static int fg_get_batt_profile(struct fg_dev *fg)
 
 	if (!profile_node) {
 		pr_err("couldn't find profile handle\n");
+#if defined(CONFIG_FIH_BATTERY) && defined(BBS_LOG)
+		BBS_BATTERY_ID_MISS();
+#endif /* CONFIG_FIH_BATTERY */
 		return -ENODATA;
 	}
 
@@ -1059,6 +1069,14 @@ static int fg_load_learned_cap_from_sram(struct fg_dev *fg)
 
 	fg_dbg(fg, FG_CAP_LEARN, "learned_cc_uah:%lld nom_cap_uah: %lld\n",
 		chip->cl.learned_cc_uah, chip->cl.nom_cap_uah);
+#if defined(CONFIG_FIH_BATTERY) && defined(BBS_LOG)
+	if (chip->cl.nom_cap_uah > 0) {
+		BBS_BATTERY_FCC_MAX(div64_s64(chip->cl.nom_cap_uah, 1000));
+		if (div64_s64(chip->cl.learned_cc_uah * 100,
+			      chip->cl.nom_cap_uah) < 70)
+			BBS_BATTERY_AGING();
+	}
+#endif
 	return 0;
 }
 
@@ -2858,6 +2876,9 @@ static void profile_load_work(struct work_struct *work)
 	struct fg_gen3_chip *chip = container_of(fg, struct fg_gen3_chip, fg);
 	u8 buf[2], val;
 	int rc;
+#ifdef CONFIG_FIH
+	int msoc = -1, volt_uv = -1, batt_temp = -1;
+#endif
 
 	vote(fg->awake_votable, PROFILE_LOAD, true, 0);
 
@@ -2958,6 +2979,17 @@ out:
 		fg_stay_awake(fg, FG_STATUS_NOTIFY_WAKE);
 		schedule_work(&fg->status_change_work);
 	}
+
+#ifdef CONFIG_FIH
+	rc = fg_get_battery_voltage(fg, &volt_uv);
+	if (!rc)
+		rc = fg_get_prop_capacity(fg, &msoc);
+
+	if (!rc)
+		rc = fg_get_battery_temp(fg, &batt_temp);
+	pr_info("Battery SOC:%d voltage: %duV temp: %d id: %dKOhms\n",
+				msoc, volt_uv, batt_temp, fg->batt_id_ohms / 1000);
+#endif
 }
 
 static void sram_dump_work(struct work_struct *work)
@@ -4492,6 +4524,9 @@ static irqreturn_t fg_vbatt_low_irq_handler(int irq, void *data)
 	struct fg_dev *fg = data;
 
 	fg_dbg(fg, FG_IRQ, "irq %d triggered\n", irq);
+#if defined(CONFIG_FIH_BATTERY) && defined(BBS_LOG)
+	BBS_BATTERY_VOLTAGE_LOW();
+#endif
 	return IRQ_HANDLED;
 }
 
@@ -4577,6 +4612,10 @@ static irqreturn_t fg_delta_batt_temp_irq_handler(int irq, void *data)
 
 		fg->last_batt_temp = batt_temp;
 		power_supply_changed(fg->batt_psy);
+#if defined(CONFIG_FIH_BATTERY) && defined(BBS_LOG)
+		if (batt_temp >= 600)
+			BBS_BATTERY_REACH_SHUTDOWN_TEMPERATURE();
+#endif
 	}
 
 	if (abs(fg->last_batt_temp - batt_temp) > 30)

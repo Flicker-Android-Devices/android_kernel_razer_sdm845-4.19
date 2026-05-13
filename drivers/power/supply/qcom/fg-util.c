@@ -8,6 +8,9 @@
 #include <linux/sort.h>
 #include "fg-core.h"
 #include "fg-reg.h"
+#ifdef CONFIG_FIH_BATTERY
+#include "fih-battery-bbs.h"
+#endif
 
 /* 3 byte address + 1 space character */
 #define ADDR_LEN			4
@@ -698,6 +701,9 @@ int fg_read(struct fg_dev *fg, int addr, u8 *val, int len)
 	if (rc < 0) {
 		dev_err(fg->dev, "regmap_read failed for address %04x rc=%d\n",
 			addr, rc);
+#if defined(CONFIG_FIH_BATTERY) && defined(BBS_LOG)
+		BBS_FG_READ_FAILED();
+#endif
 		return rc;
 	}
 
@@ -753,6 +759,10 @@ int fg_write(struct fg_dev *fg, int addr, u8 *val, int len)
 	}
 out:
 	mutex_unlock(&fg->bus_lock);
+#if defined(CONFIG_FIH_BATTERY) && defined(BBS_LOG)
+	if (rc < 0)
+		BBS_FG_WRITE_FAILED();
+#endif
 	return rc;
 }
 
@@ -784,6 +794,10 @@ int fg_masked_write(struct fg_dev *fg, int addr, u8 mask, u8 val)
 		mask, val);
 out:
 	mutex_unlock(&fg->bus_lock);
+#if defined(CONFIG_FIH_BATTERY) && defined(BBS_LOG)
+	if (rc < 0)
+		BBS_FG_WRITE_FAILED();
+#endif
 	return rc;
 }
 
@@ -819,6 +833,9 @@ int fg_restart(struct fg_dev *fg, int wait_time_ms)
 	union power_supply_propval pval = {0, };
 	int rc;
 	bool tried_again = false;
+#if defined(CONFIG_FIH_BATTERY) && defined(BBS_LOG)
+	bool soc_ready;
+#endif
 
 	if (!fg->fg_psy)
 		return -ENODEV;
@@ -853,12 +870,19 @@ wait:
 		pr_err("wait for soc_ready timed out rc=%d\n", rc);
 	}
 
+#if defined(CONFIG_FIH_BATTERY) && defined(BBS_LOG)
+	soc_ready = rc > 0;
+#endif
 	rc = fg_masked_write(fg, BATT_SOC_RESTART(fg), RESTART_GO_BIT, 0);
 	if (rc < 0) {
 		pr_err("Error in writing to %04x, rc=%d\n",
 			BATT_SOC_RESTART(fg), rc);
 		goto out;
 	}
+#if defined(CONFIG_FIH_BATTERY) && defined(BBS_LOG)
+	if (soc_ready && fg->version == GEN3_FG)
+		BBS_FG_RESET();
+#endif
 out:
 	fg->fg_restarting = false;
 	return rc;
