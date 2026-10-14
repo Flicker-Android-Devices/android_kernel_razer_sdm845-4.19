@@ -1,5 +1,4 @@
 /* Battery Data */
-/delete-node/ &mtp_batterydata;
 &vendor {
 	fih_batterydata: qcom,battery-data {
 		qcom,batt-id-range-pct = <15>;

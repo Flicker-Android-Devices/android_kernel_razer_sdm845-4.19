@@ -10,13 +10,6 @@
 #include "dsi-panel-nt36830-wqhd-dualmipi-video-extclk-30hz.dtsi"
 #include "dsi-panel-nt36830-wqhd-dualmipi-cmd-extclk-48hz.dtsi"
 
-&dsi_nt35597_truly_dsc_cmd_display {
-/delete-property/qcom,dsi-display-active;
-};
-
-&mdss_mdp {
-	connectors = <&sde_rscc &sde_wb &sde_dp>;
-};
 
 &pm8998_l14{
 	regulator-min-microvolt = <1800000>;
