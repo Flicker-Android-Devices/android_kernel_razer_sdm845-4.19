@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: GPL-2.0
 dtstree		:= $(srctree)/$(src)
 
+ifneq ($(filter y,$(CONFIG_FIH) $(CONFIG_FIH_RC2)),)
+subdir-y += fih
+else
 vendor := $(dtstree)/vendor
 ifeq "$(wildcard $(vendor)/Makefile)" ""
 subdir-y += actions
@@ -39,9 +42,6 @@ else
         subdir-y += vendor
     endif
 endif
-
-ifneq ($(filter y,$(CONFIG_FIH) $(CONFIG_FIH_RC2)),)
-subdir-y += fih
 endif
 
 

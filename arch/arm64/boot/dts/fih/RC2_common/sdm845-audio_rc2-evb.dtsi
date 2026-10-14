@@ -22,39 +22,37 @@
 	status = "disabled";
 };
 
-&soc {
-	sound-tavil {
-		fih,nxp-tfa98xx = "QUAT"; //Choose QUAT MI2S Interface
-		qcom,audio-routing =
-		"AIF4 VI", "MCLK",
-		"RX_BIAS", "MCLK",
-		"MADINPUT", "MCLK",
-		"DMIC1", "MIC BIAS1",
-		"MIC BIAS1", "Digital Mic0",
-		"DMIC3", "MIC BIAS3",
-		"MIC BIAS3", "Digital Mic1",
-		"DMIC5", "MIC BIAS4",
-		"MIC BIAS4", "Digital Mic2";
+&snd_934x {
+	fih,nxp-tfa98xx = "QUAT"; //Choose QUAT MI2S Interface
+	qcom,audio-routing =
+	"AIF4 VI", "MCLK",
+	"RX_BIAS", "MCLK",
+	"MADINPUT", "MCLK",
+	"DMIC1", "MIC BIAS1",
+	"MIC BIAS1", "Digital Mic0",
+	"DMIC3", "MIC BIAS3",
+	"MIC BIAS3", "Digital Mic1",
+	"DMIC5", "MIC BIAS4",
+	"MIC BIAS4", "Digital Mic2";
 
-		qcom,msm-mbhc-hphl-swh = <0>;
-		qcom,msm-mbhc-gnd-swh = <0>;
-		qcom,wsa-max-devs = <0>;
-		/delete-property/ qcom,hph-en0-gpio;
-		/delete-property/ qcom,hph-en1-gpio;
-		/delete-property/ qcom,wsa-devs;
-		/delete-property/ qcom,wsa-aux-dev-prefix;
+	qcom,msm-mbhc-hphl-swh = <0>;
+	qcom,msm-mbhc-gnd-swh = <0>;
+	qcom,wsa-max-devs = <0>;
+	/delete-property/ qcom,hph-en0-gpio;
+	/delete-property/ qcom,hph-en1-gpio;
+	/delete-property/ qcom,wsa-devs;
+	/delete-property/ qcom,wsa-aux-dev-prefix;
 
-		pinctrl-names = "quat-mi2s-active", "quat-mi2s-sleep",
-				"quat-tdm-active", "quat-tdm-sleep";
-		pinctrl-0 = <&sdm845_gpio58_active &sdm845_gpio59_active
-				&sdm845_gpio60_active &sdm845_gpio61_active>;
-		pinctrl-1 = <&sdm845_gpio58_sleep &sdm845_gpio59_sleep
-				&sdm845_gpio60_sleep &sdm845_gpio61_sleep>;
-		pinctrl-2 = <&sdm845_gpio58_active &sdm845_gpio59_active
-				&sdm845_gpio60_active &sdm845_gpio61_active>;
-		pinctrl-3 = <&sdm845_gpio58_sleep &sdm845_gpio59_sleep
-				&sdm845_gpio60_sleep &sdm845_gpio61_sleep>;     
-	};
+	pinctrl-names = "quat-mi2s-active", "quat-mi2s-sleep",
+			"quat-tdm-active", "quat-tdm-sleep";
+	pinctrl-0 = <&sdm845_gpio58_active &sdm845_gpio59_active
+			&sdm845_gpio60_active &sdm845_gpio61_active>;
+	pinctrl-1 = <&sdm845_gpio58_sleep &sdm845_gpio59_sleep
+			&sdm845_gpio60_sleep &sdm845_gpio61_sleep>;
+	pinctrl-2 = <&sdm845_gpio58_active &sdm845_gpio59_active
+			&sdm845_gpio60_active &sdm845_gpio61_active>;
+	pinctrl-3 = <&sdm845_gpio58_sleep &sdm845_gpio59_sleep
+			&sdm845_gpio60_sleep &sdm845_gpio61_sleep>;
 };
 
 &dai_mi2s3 {

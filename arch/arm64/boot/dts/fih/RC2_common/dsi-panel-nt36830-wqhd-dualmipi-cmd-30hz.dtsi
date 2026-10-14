@@ -11,10 +11,13 @@
  */
 
 &mdss_mdp {
-	dsi_nt36830_wqhd_dualdsi_cmd_30hz: qcom,mdss_dsi_nt36830_wqhd_dualdsi_cmd_30hz {
+	dsi_nt36830_wqhd_dualdsi_cmd_30hz: mdss_dsi_nt36830_wqhd_dualdsi_cmd_30hz {
 		qcom,mdss-dsi-panel-name =
 			"NT36830 dual dsi cmd mode 30hz panel with DSC";
 		qcom,mdss-dsi-panel-type = "dsi_cmd_mode";
+		qcom,dsi-ctrl-num = <0 1>;
+		qcom,dsi-phy-num = <0 1>;
+		qcom,dsi-select-clocks = "mux_byte_clk0", "mux_pixel_clk0";
 		qcom,mdss-dsi-virtual-channel-id = <0>;
 		qcom,mdss-dsi-stream = <0>;
 		qcom,mdss-pan-physical-width-dimension = <71>;
@@ -43,8 +46,24 @@
 		qcom,panel-allow-phy-poweroff;
 		qcom,ulps-enabled;
 
+		qcom,panel-supply-entries = <&dsi_nt36830_panel_pwr_supply>;
+		qcom,mdss-dsi-bl-pmic-control-type = "bl_ctrl_wled";
+		qcom,mdss-dsi-bl-min-level = <1>;
+		qcom,mdss-dsi-bl-max-level = <4095>;
+		qcom,esd-check-enabled;
+		qcom,mdss-dsi-panel-status-check-mode = "reg_read";
+		qcom,platform-reset-gpio = <&tlmm 6 0>;
+		qcom,platform-te-gpio = <&tlmm 10 0>;
+		qcom,mdss-dsi-t-clk-post = <0x0b>;
+		qcom,mdss-dsi-t-clk-pre = <0x21>;
+		qcom,mdss-dsi-mode-sel-gpio-state = "dual_port";
+
 		qcom,mdss-dsi-display-timings {
 			timing@0 {
+				qcom,mdss-dsi-panel-phy-timings = [00 13 05 04 1f 1e 05 05 03 03 04 00];
+				qcom,display-topology = <2 2 2>;
+				qcom,default-topology-index = <0>;
+
 				qcom,mdss-dsi-panel-framerate = <120>;
 				qcom,mdss-dsi-panel-clockrate = <531000000>;
 				qcom,mdss-dsi-panel-width = <720>;

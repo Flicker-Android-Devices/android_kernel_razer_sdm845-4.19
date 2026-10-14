@@ -20,7 +20,7 @@
 #include <dt-bindings/interrupt-controller/arm-gic.h>
 
 #include "../../qcom/sdm845-sde-display.dtsi"
-#include "../../qcom/sdm845-mtp.dtsi"
+#include "sdm845-mtp-rc2.dtsi"
 #include "../../qcom/sdm845-audio-overlay.dtsi"
 
 #include "sdm845-fih-info_rc2-dvt.dtsi"
