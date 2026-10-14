@@ -20,7 +20,7 @@
 #include <dt-bindings/interrupt-controller/arm-gic.h>
 
 #include "../../qcom/sdm845-sde-display.dtsi"
-#include "../../qcom/sdm845-mtp.dtsi"
+#include "sdm845-mtp-rc2.dtsi"
 #include "../../qcom/sdm845-audio-overlay.dtsi"
 
 #include "sdm845-fih-info_rc2-pre-evt2.dtsi"
@@ -34,10 +34,6 @@
 	fih,hw-id = <2 1 0>;
 };
 
-/* Set cmd mode panel without the external clock as the active display */
-&mdss_dsi_nt36830_wqhd_dualdsi_extclk_cmd{
-/delete-property/qcom,dsi-display-active;
-};
-&mdss_dsi_nt36830_wqhd_dualdsi_cmd {
-	qcom,dsi-display-active;
+&sde_dsi {
+	qcom,dsi-default-panel = <&dsi_nt36830_wqhd_dualdsi_cmd>;
 };

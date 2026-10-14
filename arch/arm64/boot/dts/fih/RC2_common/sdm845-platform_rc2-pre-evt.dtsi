@@ -21,119 +21,6 @@
 	status = "disabled";
 };
 
-&dsi_sharp_4k_dsc_video_display{
-	pinctrl-names = "panel_active", "panel_suspend";
-	pinctrl-0 = <>;
-	pinctrl-1 = <>;
-};
-
-&dsi_sharp_4k_dsc_cmd_display{
-	pinctrl-names = "panel_active", "panel_suspend";
-	pinctrl-0 = <>;
-	pinctrl-1 = <>;
-};
-
-&dsi_sharp_1080_cmd_display{
-	pinctrl-names = "panel_active", "panel_suspend";
-	pinctrl-0 = <>;
-	pinctrl-1 = <>;
-};
-
-&dsi_dual_sharp_1080_120hz_cmd_display {
-	pinctrl-names = "panel_active", "panel_suspend";
-	pinctrl-0 = <>;
-	pinctrl-1 = <>;
-};
-
-&dsi_dual_nt35597_truly_video_display {
-	pinctrl-names = "panel_active", "panel_suspend";
-	pinctrl-0 = <>;
-	pinctrl-1 = <>;
-};
-
-&dsi_dual_nt35597_truly_cmd_display {
-	pinctrl-names = "panel_active", "panel_suspend";
-	pinctrl-0 = <>;
-	pinctrl-1 = <>;
-};
-
-&dsi_nt35597_truly_dsc_cmd_display {
-	pinctrl-names = "panel_active", "panel_suspend";
-	pinctrl-0 = <>;
-	pinctrl-1 = <>;
-};
-
-&dsi_nt35597_truly_dsc_video_display {
-	pinctrl-names = "panel_active", "panel_suspend";
-	pinctrl-0 = <>;
-	pinctrl-1 = <>;
-};
-
-&dsi_sim_vid_display {
-	pinctrl-names = "panel_active", "panel_suspend";
-	pinctrl-0 = <>;
-	pinctrl-1 = <>;
-};
-
-&dsi_dual_sim_vid_display {
-	pinctrl-names = "panel_active", "panel_suspend";
-	pinctrl-0 = <>;
-	pinctrl-1 = <>;
-};
-
-&dsi_sim_cmd_display {
-	pinctrl-names = "panel_active", "panel_suspend";
-	pinctrl-0 = <>;
-	pinctrl-1 = <>;
-};
-
-&dsi_dual_sim_cmd_display {
-	pinctrl-names = "panel_active", "panel_suspend";
-	pinctrl-0 = <>;
-	pinctrl-1 = <>;
-};
-
-&dsi_sim_dsc_375_cmd_display {
-	pinctrl-names = "panel_active", "panel_suspend";
-	pinctrl-0 = <>;
-	pinctrl-1 = <>;
-};
-
-&dsi_dual_sim_dsc_375_cmd_display {
-	pinctrl-names = "panel_active", "panel_suspend";
-	pinctrl-0 = <>;
-	pinctrl-1 = <>;
-};
-
-&mdss_dsi_nt36830_wqhd_dualdsi_cmd {
-	pinctrl-names = "panel_active", "panel_suspend";
-	pinctrl-0 = <>;
-	pinctrl-1 = <>;
-};
-
-&mdss_dsi_nt36830_wqhd_dualdsi_video {
-	pinctrl-names = "panel_active", "panel_suspend";
-	pinctrl-0 = <>;
-	pinctrl-1 = <>;
-};
-
-&mdss_dsi_nt36830_wqhd_dualdsi_cmd_30hz {
-	pinctrl-names = "panel_active", "panel_suspend";
-	pinctrl-0 = <>;
-	pinctrl-1 = <>;
-};
-
-&mdss_dsi_nt36830_wqhd_dualdsi_video_30hz {
-	pinctrl-names = "panel_active", "panel_suspend";
-	pinctrl-0 = <>;
-	pinctrl-1 = <>;
-};
-
-&mdss_dsi_nt36830_wqhd_dualdsi_cmd_48hz {
-	pinctrl-names = "panel_active", "panel_suspend";
-	pinctrl-0 = <>;
-	pinctrl-1 = <>;
-};
 
 &cam_cci {
 	pinctrl-names = "cam_default", "cam_suspend";
@@ -234,12 +121,13 @@
 	pinctrl-0 = <>;
 };
 
+&snd_934x {
+	pinctrl-names = "aud_active", "aud_sleep";
+	pinctrl-0 = <>;
+	pinctrl-1 = <>;
+};
+
 &soc {
-	sound-tavil {
-		pinctrl-names = "aud_active", "aud_sleep";
-		pinctrl-0 = <>;
-		pinctrl-1 = <>;
-	};
 
 	gpio_keys {
 		status = "okay";

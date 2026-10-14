@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+#include "../../qcom/sdm845-mtp.dtsi"
+
+/* RC2 overlays supply their own camera devices on the shared CCI. */
+/delete-node/ &actuator_rear;
+/delete-node/ &actuator_rear_aux;
+/delete-node/ &actuator_front;
+/delete-node/ &ois_rear;
+/delete-node/ &eeprom_rear;
+/delete-node/ &eeprom_rear_aux;
+/delete-node/ &eeprom_front;
+/delete-node/ &mtp_cam_sensor0;
+/delete-node/ &mtp_cam_sensor1;
+/delete-node/ &mtp_cam_sensor2;
+/delete-node/ &mtp_cam_sensor3;
