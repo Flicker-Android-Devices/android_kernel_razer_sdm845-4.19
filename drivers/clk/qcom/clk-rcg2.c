@@ -1065,6 +1065,12 @@ static int clk_byte2_determine_rate(struct clk_hw *hw,
 		return -EINVAL;
 
 	p = req->best_parent_hw;
+#ifdef CONFIG_FIH
+	if (!p) {
+		pr_err("%s: %s has no parent\n", __func__, clk_hw_get_name(hw));
+		return -EINVAL;
+	}
+#endif
 	req->best_parent_rate = parent_rate = clk_hw_round_rate(p, rate);
 
 	div = DIV_ROUND_UP((2 * parent_rate), rate) - 1;
