@@ -297,7 +297,19 @@ static irqreturn_t tcs_tx_done(int irq, void *p)
 		/* Clear AMC trigger & enable modes and
 		 * disable interrupt for this TCS
 		 */
+#ifdef CONFIG_FIH
+		/*
+		 * SDM845 has dedicated ACTIVE TCS (drv->tcs[ACTIVE_TCS].num_tcs > 0).
+		 * Unconditionally clearing AMC trigger & enable modes on dedicated
+		 * ACTIVE TCS disables hardware AMC mode, causing subsequent requests
+		 * to never complete and resulting in an infinite "TCS Busy" loop.
+		 * Only clear AMC trigger & enable if ACTIVE TCS was borrowed (num_tcs == 0).
+		 */
+		if (!drv->tcs[ACTIVE_TCS].num_tcs)
+			__tcs_set_trigger(drv, i, false);
+#else
 		__tcs_set_trigger(drv, i, false);
+#endif
 skip:
 		/* Reclaim the TCS */
 		write_tcs_reg(drv, RSC_DRV_CMD_ENABLE, i, 0);
@@ -449,6 +461,9 @@ done_write:
 int rpmh_rsc_send_data(struct rsc_drv *drv, const struct tcs_request *msg)
 {
 	int ret;
+#ifdef CONFIG_FIH
+	int retries = 0;
+#endif
 
 	if (!msg || !msg->cmds || !msg->num_cmds ||
 	    msg->num_cmds > MAX_RPMH_PAYLOAD) {
@@ -462,6 +477,13 @@ int rpmh_rsc_send_data(struct rsc_drv *drv, const struct tcs_request *msg)
 			pr_info_ratelimited("DRV:%s TCS Busy, retrying RPMH message send: addr=%#x\n",
 					    drv->name, msg->cmds[0].addr);
 			udelay(10);
+#ifdef CONFIG_FIH
+			if (++retries > 10000) {
+				pr_err("DRV:%s TCS Busy timeout after 100ms: addr=%#x\n",
+				       drv->name, msg->cmds[0].addr);
+				break;
+			}
+#endif
 		}
 	} while (ret == -EBUSY);
 
