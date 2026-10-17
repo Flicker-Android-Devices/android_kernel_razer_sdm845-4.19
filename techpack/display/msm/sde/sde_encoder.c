@@ -377,6 +377,40 @@ static bool _sde_encoder_is_autorefresh_enabled(
 			CONNECTOR_PROP_AUTOREFRESH) ? true : false;
 }
 
+#ifdef CONFIG_FIH
+static bool _sde_encoder_is_dsc_enabled(struct drm_encoder *drm_enc)
+{
+	struct sde_encoder_virt *sde_enc;
+	struct msm_compression_info *comp_info;
+	struct list_head *connector_list;
+	struct drm_connector *conn_iter;
+	int rc;
+
+	if (!drm_enc)
+		return false;
+
+	sde_enc  = to_sde_encoder_virt(drm_enc);
+	comp_info = &sde_enc->mode_info.comp_info;
+
+	if (comp_info->comp_type == MSM_DISPLAY_COMPRESSION_DSC)
+		return true;
+
+	if (drm_enc->dev) {
+		connector_list = &drm_enc->dev->mode_config.connector_list;
+		list_for_each_entry(conn_iter, connector_list, head) {
+			if (conn_iter->encoder == drm_enc && conn_iter->state) {
+				rc = sde_connector_state_get_mode_info(conn_iter->state,
+						&sde_enc->mode_info);
+				if (!rc && sde_enc->mode_info.comp_info.comp_type ==
+						MSM_DISPLAY_COMPRESSION_DSC)
+					return true;
+			}
+		}
+	}
+
+	return false;
+}
+#else
 static bool _sde_encoder_is_dsc_enabled(struct drm_encoder *drm_enc)
 {
 	struct sde_encoder_virt *sde_enc;
@@ -390,6 +424,7 @@ static bool _sde_encoder_is_dsc_enabled(struct drm_encoder *drm_enc)
 
 	return (comp_info->comp_type == MSM_DISPLAY_COMPRESSION_DSC);
 }
+#endif
 
 static void sde_configure_qdss(struct sde_encoder_virt *sde_enc,
 				struct sde_hw_qdss *hw_qdss,
@@ -1248,6 +1283,32 @@ static void _sde_encoder_dsc_pclk_param_calc(struct msm_display_dsc_info *dsc,
 	dsc->pkt_per_line = slice_per_intf / slice_per_pkt;
 }
 
+#ifdef CONFIG_FIH
+static int _sde_encoder_dsc_initial_line_calc(struct msm_display_dsc_info *dsc,
+		int enc_ip_width)
+{
+	int ssm_delay, total_pixels, soft_slice_per_enc;
+
+	soft_slice_per_enc = enc_ip_width / dsc->slice_width;
+
+	/*
+	 * minimum number of initial line pixels is a sum of:
+	 * 1. sub-stream multiplexer delay (83 groups for 8bpc,
+	 *    91 for 10 bpc) * 3
+	 * 2. for two soft slice cases, add extra sub-stream multiplexer * 3
+	 * 3. the initial xmit delay
+	 * 4. total pipeline delay through the "lock step" of encoder (47)
+	 * 5. 6 additional pixels as the output of the rate buffer is
+	 *    48 bits wide
+	 */
+	ssm_delay = ((dsc->bpc < 10) ? 84 : 92);
+	total_pixels = ssm_delay * 3 + dsc->initial_xmit_delay + 47;
+	if (soft_slice_per_enc > 1)
+		total_pixels += (ssm_delay * 3);
+	dsc->initial_lines = DIV_ROUND_UP(total_pixels, dsc->slice_width);
+	return 0;
+}
+#else
 static int _sde_encoder_dsc_initial_line_calc(struct msm_display_dsc_info *dsc,
 		int enc_ip_width)
 {
@@ -1275,6 +1336,7 @@ static int _sde_encoder_dsc_initial_line_calc(struct msm_display_dsc_info *dsc,
 
 	return 0;
 }
+#endif
 
 static bool _sde_encoder_dsc_ich_reset_override_needed(bool pu_en,
 		struct msm_display_dsc_info *dsc)
@@ -1304,6 +1366,10 @@ static void _sde_encoder_dsc_pipe_cfg(struct sde_hw_dsc *hw_dsc,
 		struct sde_hw_pingpong *hw_dsc_pp,
 		bool half_panel_partial_update)
 {
+#ifdef CONFIG_FIH
+	if (!hw_dsc_pp)
+		hw_dsc_pp = hw_pp;
+#endif
 	if (!enable) {
 		/*
 		 * avoid disabling dsc encoder in pp-block as it is
@@ -1461,6 +1527,10 @@ static int _sde_encoder_dsc_2_lm_2_enc_2_intf(struct sde_encoder_virt *sde_enc,
 		hw_pp[i] = sde_enc->hw_pp[i];
 		hw_dsc[i] = sde_enc->hw_dsc[i];
 		hw_dsc_pp[i] = sde_enc->hw_dsc_pp[i];
+#ifdef CONFIG_FIH
+		if (!hw_dsc_pp[i])
+			hw_dsc_pp[i] = hw_pp[i];
+#endif
 
 		if (!hw_pp[i] || !hw_dsc[i] || !hw_dsc_pp[i]) {
 			SDE_ERROR_ENC(sde_enc, "invalid params for DSC\n");
@@ -1586,6 +1656,10 @@ static int _sde_encoder_dsc_2_lm_2_enc_1_intf(struct sde_encoder_virt *sde_enc,
 		hw_pp[i] = sde_enc->hw_pp[i];
 		hw_dsc[i] = sde_enc->hw_dsc[i];
 		hw_dsc_pp[i] = sde_enc->hw_dsc_pp[i];
+#ifdef CONFIG_FIH
+		if (!hw_dsc_pp[i])
+			hw_dsc_pp[i] = hw_pp[i];
+#endif
 
 		if (!hw_pp[i] || !hw_dsc[i] || !hw_dsc_pp[i]) {
 			SDE_ERROR_ENC(sde_enc, "invalid params for DSC\n");
@@ -2075,6 +2149,16 @@ static int _sde_encoder_update_rsc_client(
 			 (rsc_state == SDE_RSC_VID_STATE))
 		rsc_state = SDE_RSC_CLK_STATE;
 
+#ifdef CONFIG_FIH
+	/*
+	 * Bypass RSC v1 per-frame CMD solver on SDM845 so short high-refresh
+	 * blanking windows (~1.3 ms at 120Hz) are not gated past the next TE.
+	 */
+	if (IS_SDM845_TARGET(sde_kms->core_rev) &&
+			(rsc_state == SDE_RSC_CMD_STATE))
+		rsc_state = SDE_RSC_CLK_STATE;
+#endif
+
 	SDE_EVT32(rsc_state, qsync_mode);
 
 	is_vid_mode = sde_encoder_check_curr_mode(&sde_enc->base,
@@ -2335,6 +2419,11 @@ static void _sde_panel_input_boost(struct drm_encoder *drm_enc, bool enable_boos
 		return;
 	}
 
+#ifdef CONFIG_FIH
+	if (!sde_enc->cur_master ||
+			sde_enc->cur_master->intf_mode != INTF_MODE_CMD)
+		return;
+#endif
 	sde_conn = to_sde_connector(conn);
 	if (sde_conn && sde_conn->ops.display_input_boost) {
 		int ret = sde_conn->ops.display_input_boost(sde_conn->display, enable_boost);
@@ -3051,11 +3140,21 @@ static void sde_encoder_virt_mode_set(struct drm_encoder *drm_enc,
 			goto exit;
 		}
 
+#ifdef CONFIG_FIH
+		if (msm_is_mode_seamless_panel_dms(adj_mode)) {
+			/*
+			 * Disable dsc before switch the mode and after pre_modeset,
+			 * to guarantee that previous kickoff finished.
+			 */
+			_sde_encoder_dsc_disable(sde_enc);
+		}
+#else
 		/*
 		 * Disable dsc before switch the mode and after pre_modeset,
 		 * to guarantee that previous kickoff finished.
 		 */
 		_sde_encoder_dsc_disable(sde_enc);
+#endif
 	} else if (msm_is_mode_seamless_poms(adj_mode)) {
 		_sde_encoder_modeset_helper_locked(drm_enc,
 					SDE_ENC_RC_EVENT_PRE_MODESET);
@@ -3410,6 +3509,27 @@ static void sde_encoder_virt_enable(struct drm_encoder *drm_enc)
 
 	if (drm_enc->crtc && !sde_enc->crtc)
 		sde_enc->crtc = drm_enc->crtc;
+
+#ifdef CONFIG_FIH
+	if (drm_enc->dev && !sde_enc->mode_info.comp_info.comp_type) {
+		struct list_head *connector_list =
+			&drm_enc->dev->mode_config.connector_list;
+		struct drm_connector *conn_iter;
+
+		list_for_each_entry(conn_iter, connector_list, head) {
+			if (conn_iter->encoder == drm_enc && conn_iter->state) {
+				sde_connector_state_get_mode_info(
+						conn_iter->state,
+						&sde_enc->mode_info);
+				break;
+			}
+		}
+	}
+	for (i = 0; i < MAX_CHANNELS_PER_ENC; i++) {
+		if (!sde_enc->hw_dsc_pp[i])
+			sde_enc->hw_dsc_pp[i] = sde_enc->hw_pp[i];
+	}
+#endif
 
 	comp_info = &sde_enc->mode_info.comp_info;
 	cur_mode = &sde_enc->base.crtc->state->adjusted_mode;
@@ -4298,7 +4418,9 @@ static void _sde_encoder_kickoff_phys(struct sde_encoder_virt *sde_enc)
 		sde_crtc_misr_setup(sde_enc->crtc, true,
 				crtc_misr_info.misr_frame_count);
 
+#ifndef CONFIG_FIH
 	_sde_encoder_trigger_start(sde_enc->cur_master);
+#endif
 
 	if (sde_enc->elevated_ahb_vote) {
 		priv = sde_enc->base.dev->dev_private;
@@ -4312,6 +4434,10 @@ static void _sde_encoder_kickoff_phys(struct sde_encoder_virt *sde_enc)
 		}
 		sde_enc->elevated_ahb_vote = false;
 	}
+
+#ifdef CONFIG_FIH
+	_sde_encoder_trigger_start(sde_enc->cur_master);
+#endif
 
 }
 
@@ -5012,6 +5138,15 @@ int sde_encoder_prepare_for_kickoff(struct drm_encoder *drm_enc,
 		}
 	}
 
+#ifdef CONFIG_FIH
+	if (_sde_encoder_is_dsc_enabled(drm_enc) && sde_enc->cur_master) {
+		rc = _sde_encoder_dsc_setup(sde_enc, params);
+		if (rc) {
+			SDE_ERROR_ENC(sde_enc, "failed to setup DSC: %d\n", rc);
+			ret = rc;
+		}
+	}
+#else
 	if (_sde_encoder_is_dsc_enabled(drm_enc) && sde_enc->cur_master &&
 		((is_cmd_mode && sde_enc->cur_master->cont_splash_enabled) ||
 			!sde_enc->cur_master->cont_splash_enabled)) {
@@ -5021,6 +5156,7 @@ int sde_encoder_prepare_for_kickoff(struct drm_encoder *drm_enc,
 			ret = rc;
 		}
 	}
+#endif
 
 	if (_sde_encoder_dsc_is_dirty(sde_enc))
 		_helper_flush_dsc(sde_enc);
@@ -6051,6 +6187,11 @@ static void _sde_encoder_cache_hw_res_cont_splash(
 		sde_enc->hw_dsc[i] = (struct sde_hw_dsc *) dsc_iter.hw;
 	}
 
+#ifdef CONFIG_FIH
+	for (i = 0; i < MAX_CHANNELS_PER_ENC; i++)
+		sde_enc->hw_dsc_pp[i] = sde_enc->hw_pp[i];
+#endif
+
 	/*
 	 * If we have multiple phys encoders with one controller, make
 	 * sure to populate the controller pointer in both phys encoders.
@@ -6179,6 +6320,10 @@ int sde_encoder_update_caps_for_cont_splash(struct drm_encoder *encoder,
 			"conn: ->get_mode_info failed. ret=%d\n", ret);
 		return ret;
 	}
+
+#ifdef CONFIG_FIH
+	sde_enc->mode_info = sde_conn_state->mode_info;
+#endif
 
 	if (sde_conn->encoder) {
 		conn->state->best_encoder = sde_conn->encoder;

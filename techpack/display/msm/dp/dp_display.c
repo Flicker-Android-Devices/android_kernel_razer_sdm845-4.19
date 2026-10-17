@@ -2712,6 +2712,13 @@ static int dp_display_init_aux_switch(struct dp_display_private *dp)
 		goto end;
 	}
 
+#ifdef CONFIG_FIH
+	if (!of_find_property(dp->pdev->dev.of_node, phandle, NULL)) {
+		DP_DEBUG("%s not present in dt\n", phandle);
+		return 0;
+	}
+#endif
+
 	dp->aux_switch_node = of_parse_phandle(dp->pdev->dev.of_node,
 			phandle, 0);
 	if (!dp->aux_switch_node) {

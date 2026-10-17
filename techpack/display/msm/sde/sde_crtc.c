@@ -4060,6 +4060,9 @@ static void sde_crtc_disable(struct drm_crtc *crtc)
 	SDE_EVT32(DRMID(crtc), sde_crtc->enabled,
 			crtc->state->active, crtc->state->enable);
 	sde_crtc->enabled = false;
+#ifdef CONFIG_FIH
+	crtc->enabled = false;
+#endif
 
 	/* Try to disable uidle */
 	sde_core_perf_crtc_update_uidle(crtc, false);
@@ -4206,6 +4209,9 @@ static void sde_crtc_enable(struct drm_crtc *crtc,
 	}
 
 	sde_crtc->enabled = true;
+#ifdef CONFIG_FIH
+	crtc->enabled = true;
+#endif
 	sde_cp_crtc_enable(crtc);
 	/* update color processing on resume */
 	event.type = DRM_EVENT_CRTC_POWER;
@@ -6371,6 +6377,9 @@ struct drm_crtc *sde_crtc_init(struct drm_device *dev, struct drm_plane *plane)
 	mutex_init(&sde_crtc->vblank_modeset_ctrl_lock);
 
 	sde_crtc->enabled = false;
+#ifdef CONFIG_FIH
+	crtc->enabled = false;
+#endif
 
 	/* Below parameters are for fps calculation for sysfs node */
 	sde_crtc->fps_info.fps_periodic_duration = DEFAULT_FPS_PERIOD_1_SEC;
@@ -6680,7 +6689,6 @@ void sde_crtc_update_cont_splash_settings(struct drm_crtc *crtc)
 	struct sde_kms *kms = NULL;
 	struct msm_drm_private *priv;
 	struct sde_crtc *sde_crtc;
-	u64 rate;
 
 	if (!crtc || !crtc->state || !crtc->dev || !crtc->dev->dev_private) {
 		SDE_ERROR("invalid crtc\n");
@@ -6699,8 +6707,17 @@ void sde_crtc_update_cont_splash_settings(struct drm_crtc *crtc)
 
 	/* update core clk value for initial state with cont-splash */
 	sde_crtc = to_sde_crtc(crtc);
-	rate = sde_power_clk_get_rate(&priv->phandle, kms->perf.clk_name);
-	sde_crtc->cur_perf.core_clk_rate = (rate > 0) ?
+#ifndef CONFIG_FIH
+	{
+		u64 rate;
+
+		rate = sde_power_clk_get_rate(&priv->phandle,
+				kms->perf.clk_name);
+		sde_crtc->cur_perf.core_clk_rate = (rate > 0) ?
 					rate : kms->perf.max_core_clk_rate;
-	sde_crtc->cur_perf.core_clk_rate = kms->perf.max_core_clk_rate;
+		sde_crtc->cur_perf.core_clk_rate = kms->perf.max_core_clk_rate;
+	}
+#else
+	sde_crtc->cur_perf.core_clk_rate = 0;
+#endif
 }

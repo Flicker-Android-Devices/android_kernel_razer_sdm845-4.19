@@ -73,7 +73,11 @@ static char dsi_dsc_rc_range_min_qp_1_1_scr1[][15] = {
  */
 static char dsi_dsc_rc_range_max_qp_1_1[][15] = {
 	{4, 4, 5, 6, 7, 7, 7, 8, 9, 10, 11, 12, 13, 13, 15},
+#ifdef CONFIG_FIH
+	{8, 8, 9, 10, 11, 11, 11, 12, 13, 14, 15, 16, 17, 17, 19},
+#else
 	{4, 8, 9, 10, 11, 11, 11, 12, 13, 14, 15, 16, 17, 17, 19},
+#endif
 	{12, 12, 13, 14, 15, 15, 15, 16, 17, 18, 19, 20, 21, 21, 23},
 	{7, 8, 9, 10, 11, 11, 11, 12, 13, 13, 14, 14, 15, 15, 16},
 	};
@@ -496,9 +500,11 @@ static int dsi_panel_power_off(struct dsi_panel *panel)
 	if (gpio_is_valid(panel->reset_config.disp_en_gpio))
 		gpio_set_value(panel->reset_config.disp_en_gpio, 0);
 
+#ifndef CONFIG_FIH
 	if (gpio_is_valid(panel->reset_config.reset_gpio) &&
 					!panel->reset_gpio_always_on)
 		gpio_set_value(panel->reset_config.reset_gpio, 0);
+#endif
 
 	if (gpio_is_valid(panel->reset_config.lcd_mode_sel_gpio))
 		gpio_set_value(panel->reset_config.lcd_mode_sel_gpio, 0);
@@ -516,10 +522,19 @@ static int dsi_panel_power_off(struct dsi_panel *panel)
 		       rc);
 	}
 
+#ifdef CONFIG_FIH
+	if (panel->power_info.refcount > 0) {
+		rc = dsi_pwr_enable_regulator(&panel->power_info, false);
+		if (rc)
+			DSI_ERR("[%s] failed to disable vregs, rc=%d\n",
+				panel->name, rc);
+	}
+#else
 	rc = dsi_pwr_enable_regulator(&panel->power_info, false);
 	if (rc)
 		DSI_ERR("[%s] failed to enable vregs, rc=%d\n",
 				panel->name, rc);
+#endif
 
 	return rc;
 }
@@ -629,12 +644,21 @@ static int dsi_panel_wled_register(struct dsi_panel *panel,
 	struct backlight_device *bd;
 
 	bd = backlight_device_get_by_type(BACKLIGHT_RAW);
+#ifdef CONFIG_FIH
+	bl->raw_bd = bd;
+	if (!bd) {
+		DSI_INFO("[%s] raw backlight not found, proceeding without kernel backlight control\n",
+			panel->name);
+		return 0;
+	}
+#else
 	if (!bd) {
 		DSI_ERR("[%s] fail raw backlight register\n", panel->name);
 		return -EPROBE_DEFER;
 	}
 
 	bl->raw_bd = bd;
+#endif
 	return 0;
 }
 
@@ -745,6 +769,12 @@ int dsi_panel_set_backlight(struct dsi_panel *panel, u32 bl_lvl)
 	DSI_DEBUG("backlight type:%d lvl:%d\n", bl->type, bl_lvl);
 	switch (bl->type) {
 	case DSI_BACKLIGHT_WLED:
+#ifdef CONFIG_FIH
+		if (!bl->raw_bd)
+			bl->raw_bd = backlight_device_get_by_type(BACKLIGHT_RAW);
+		if (!bl->raw_bd)
+			return 0;
+#endif
 		rc = backlight_device_set_brightness(bl->raw_bd, bl_lvl);
 		break;
 	case DSI_BACKLIGHT_DCS:
@@ -766,7 +796,13 @@ int dsi_panel_set_backlight(struct dsi_panel *panel, u32 bl_lvl)
 static u32 dsi_panel_get_brightness(struct dsi_backlight_config *bl)
 {
 	u32 cur_bl_level;
-	struct backlight_device *bd = bl->raw_bd;
+	struct backlight_device *bd;
+
+#ifdef CONFIG_FIH
+	if (!bl->raw_bd)
+		bl->raw_bd = backlight_device_get_by_type(BACKLIGHT_RAW);
+#endif
+	bd = bl->raw_bd;
 
 	/* default the brightness level to 50% */
 	cur_bl_level = bl->bl_max_level >> 1;
@@ -774,7 +810,11 @@ static u32 dsi_panel_get_brightness(struct dsi_backlight_config *bl)
 	switch (bl->type) {
 	case DSI_BACKLIGHT_WLED:
 		/* Try to query the backlight level from the backlight device */
+#ifdef CONFIG_FIH
+		if (bd && bd->ops && bd->ops->get_brightness)
+#else
 		if (bd->ops && bd->ops->get_brightness)
+#endif
 			cur_bl_level = bd->ops->get_brightness(bd);
 		break;
 	case DSI_BACKLIGHT_DCS:
@@ -1878,6 +1918,10 @@ const char *cmd_set_prop_map[DSI_CMD_SET_MAX] = {
 	"qcom,mdss-dsi-post-mode-switch-on-command",
 	"qcom,mdss-dsi-qsync-on-commands",
 	"qcom,mdss-dsi-qsync-off-commands",
+#ifdef CONFIG_FIH
+	"razer,refresh-rate-config-command",
+	"razer,input-boost-commands",
+#endif
 };
 
 const char *cmd_set_state_map[DSI_CMD_SET_MAX] = {
@@ -1904,6 +1948,10 @@ const char *cmd_set_state_map[DSI_CMD_SET_MAX] = {
 	"qcom,mdss-dsi-post-mode-switch-on-command-state",
 	"qcom,mdss-dsi-qsync-on-commands-state",
 	"qcom,mdss-dsi-qsync-off-commands-state",
+#ifdef CONFIG_FIH
+	"razer,refresh-rate-config-command-state",
+	"razer,input-boost-commands-state",
+#endif
 };
 
 static int dsi_panel_get_cmd_pkt_count(const char *data, u32 length, u32 *cnt)
@@ -2014,6 +2062,11 @@ static int dsi_panel_parse_cmd_sets_sub(struct dsi_panel_cmd_set *cmd,
 	const char *data;
 	const char *state;
 	u32 packet_count = 0;
+
+#ifdef CONFIG_FIH
+	if (type >= DSI_CMD_SET_MAX || !cmd_set_prop_map[type])
+		return -ENOTSUPP;
+#endif
 
 	data = utils->get_property(utils->data, cmd_set_prop_map[type],
 			&length);
@@ -2203,6 +2256,21 @@ static int dsi_panel_parse_misc_features(struct dsi_panel *panel)
 
 	panel->reset_gpio_always_on = utils->read_bool(utils->data,
 			"qcom,platform-reset-gpio-always-on");
+
+#ifdef CONFIG_FIH
+	panel->ddic_scaling_en = utils->read_bool(utils->data,
+			"razer,mdss-dsi-pan-enable-ddic-scaling");
+	panel->disable_sending_pps = utils->read_bool(utils->data,
+			"razer,mdss-dsi-disable-sending-pps");
+
+	panel->dcs_cmd_by_left = utils->read_bool(utils->data,
+			"qcom,dcs-cmd-by-left");
+	utils->read_u32(utils->data,
+			"razer,mdss-dsi-pre-switch-vfp", &panel->pre_switch_vfp);
+	utils->read_u32(utils->data,
+			"razer,mdss-dsi-num-idle-frames", &panel->num_idle_frames);
+	panel->cur_num_idle_frames = U32_MAX;
+#endif
 
 	return 0;
 }
@@ -2633,7 +2701,11 @@ int dsi_dsc_populate_static_param(struct msm_display_dsc_info *dsc)
 		break;
 	}
 
+#ifdef CONFIG_FIH
+	dsc->det_thresh_flatness = 7 + 2 * (bpc - 8);
+#else
 	dsc->det_thresh_flatness = 2 << (bpc - 8);
+#endif
 
 	groups_per_line = DIV_ROUND_UP(dsc->slice_width, 3);
 

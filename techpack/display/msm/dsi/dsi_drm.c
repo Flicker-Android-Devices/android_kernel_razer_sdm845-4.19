@@ -901,6 +901,10 @@ int dsi_connector_get_modes(struct drm_connector *connector, void *data,
 		m->width_mm = connector->display_info.width_mm;
 		m->height_mm = connector->display_info.height_mm;
 
+#ifdef CONFIG_FIH
+		if (modes[i].is_preferred)
+			m->type |= DRM_MODE_TYPE_PREFERRED;
+#else
 		if (display->cmdline_timing != NO_OVERRIDE) {
 			/* get the preferred mode from dsi display mode */
 			if (modes[i].is_preferred)
@@ -909,6 +913,7 @@ int dsi_connector_get_modes(struct drm_connector *connector, void *data,
 			/* set the first mode in list as preferred */
 			m->type |= DRM_MODE_TYPE_PREFERRED;
 		}
+#endif
 		drm_mode_probed_add(connector, m);
 	}
 
@@ -1027,6 +1032,36 @@ int dsi_conn_post_kickoff(struct drm_connector *connector,
 	display = c_bridge->display;
 
 	if (adj_mode.dsi_mode_flags & DSI_MODE_FLAG_VRR) {
+#ifdef CONFIG_FIH
+		if (display->config.panel_mode == DSI_OP_VIDEO_MODE) {
+			m_ctrl = &display->ctrl[display->clk_master_idx];
+			rc = dsi_ctrl_timing_db_update(m_ctrl->ctrl, false);
+			if (rc) {
+				DSI_ERR("[%s] failed to dfps update  rc=%d\n",
+					display->name, rc);
+				goto vrr_exit;
+			}
+
+			/* Update the rest of the controllers */
+			display_for_each_ctrl(i, display) {
+				ctrl = &display->ctrl[i];
+				if (!ctrl->ctrl || (ctrl == m_ctrl))
+					continue;
+
+				rc = dsi_ctrl_timing_db_update(ctrl->ctrl,
+						false);
+				if (rc) {
+					DSI_ERR("[%s] failed to dfps update rc=%d\n",
+						display->name, rc);
+					goto vrr_exit;
+				}
+			}
+		}
+vrr_exit:
+		c_bridge->dsi_mode.dsi_mode_flags &= ~DSI_MODE_FLAG_VRR;
+		if (rc)
+			return -EINVAL;
+#else
 		m_ctrl = &display->ctrl[display->clk_master_idx];
 		rc = dsi_ctrl_timing_db_update(m_ctrl->ctrl, false);
 		if (rc) {
@@ -1050,6 +1085,7 @@ int dsi_conn_post_kickoff(struct drm_connector *connector,
 		}
 
 		c_bridge->dsi_mode.dsi_mode_flags &= ~DSI_MODE_FLAG_VRR;
+#endif
 	}
 
 	/* ensure dynamic clk switch flag is reset */

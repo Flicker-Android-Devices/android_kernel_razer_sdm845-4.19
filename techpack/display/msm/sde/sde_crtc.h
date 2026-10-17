@@ -687,7 +687,14 @@ static inline bool sde_crtc_is_rt_client(struct drm_crtc *crtc,
  */
 static inline bool sde_crtc_is_enabled(struct drm_crtc *crtc)
 {
+#ifdef CONFIG_FIH
+	struct sde_crtc *sde_crtc = crtc ? to_sde_crtc(crtc) : NULL;
+
+	return crtc && (crtc->enabled || (sde_crtc && sde_crtc->enabled) ||
+			(crtc->state && crtc->state->enable));
+#else
 	return crtc ? crtc->enabled : false;
+#endif
 }
 
 /**

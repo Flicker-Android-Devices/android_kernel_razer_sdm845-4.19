@@ -765,7 +765,9 @@ int sde_connector_pre_kickoff(struct drm_connector *connector)
 	struct sde_connector *c_conn;
 	struct sde_connector_state *c_state;
 	struct msm_display_kickoff_params params;
+#ifndef CONFIG_FIH
 	struct dsi_display *display;
+#endif
 	int rc;
 
 	if (!connector) {
@@ -786,10 +788,12 @@ int sde_connector_pre_kickoff(struct drm_connector *connector)
 	 * in pre-kickoff. This flag must be reset at the
 	 * end of display pre-kickoff.
 	 */
+#ifndef CONFIG_FIH
 	if (c_conn->connector_type == DRM_MODE_CONNECTOR_DSI) {
 		display = (struct dsi_display *)c_conn->display;
 		display->queue_cmd_waits = true;
 	}
+#endif
 
 	rc = _sde_connector_update_dirty_properties(connector);
 	if (rc) {
@@ -807,8 +811,10 @@ int sde_connector_pre_kickoff(struct drm_connector *connector)
 
 	rc = c_conn->ops.pre_kickoff(connector, c_conn->display, &params);
 
+#ifndef CONFIG_FIH
 	if (c_conn->connector_type == DRM_MODE_CONNECTOR_DSI)
 		display->queue_cmd_waits = false;
+#endif
 end:
 	return rc;
 }

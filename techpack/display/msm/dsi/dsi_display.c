@@ -2399,6 +2399,15 @@ static int dsi_display_parse_boot_display_selection(void)
 
 		boot_displays[i].name[j] = '\0';
 
+#ifdef CONFIG_FIH
+		{
+			char *bit10 = strstr(boot_displays[i].name, "_10bit");
+
+			if (bit10)
+				*bit10 = '\0';
+		}
+#endif
+
 		boot_displays[i].boot_disp_en = true;
 	}
 
@@ -2918,11 +2927,13 @@ static int dsi_display_broadcast_cmd(struct dsi_display *display,
 		m_flags |= DSI_CTRL_CMD_LAST_COMMAND;
 	}
 
+#ifndef CONFIG_FIH
 	if (display->queue_cmd_waits ||
 			msg->flags & MIPI_DSI_MSG_ASYNC_OVERRIDE) {
 		flags |= DSI_CTRL_CMD_ASYNC_WAIT;
 		m_flags |= DSI_CTRL_CMD_ASYNC_WAIT;
 	}
+#endif
 
 	/*
 	 * 1. Setup commands in FIFO
@@ -3082,7 +3093,12 @@ static ssize_t dsi_host_transfer(struct mipi_dsi_host *host,
 		}
 	}
 
+#ifdef CONFIG_FIH
+	if (display->ctrl_count > 1 && !(msg->flags & MIPI_DSI_MSG_UNICAST) &&
+	    (!display->panel || !display->panel->dcs_cmd_by_left)) {
+#else
 	if (display->ctrl_count > 1 && !(msg->flags & MIPI_DSI_MSG_UNICAST)) {
+#endif
 		rc = dsi_display_broadcast_cmd(display, msg);
 		if (rc) {
 			DSI_ERR("[%s] cmd broadcast failed, rc=%d\n",
@@ -3092,11 +3108,15 @@ static ssize_t dsi_host_transfer(struct mipi_dsi_host *host,
 	} else {
 		int ctrl_idx = (msg->flags & MIPI_DSI_MSG_UNICAST) ?
 				msg->ctrl : 0;
+#ifdef CONFIG_FIH
+		u32 cmd_flags = DSI_CTRL_CMD_FETCH_MEMORY;
+#else
 		u32 cmd_flags = DSI_CTRL_CMD_FETCH_MEMORY;
 
 		if (display->queue_cmd_waits ||
 				msg->flags & MIPI_DSI_MSG_ASYNC_OVERRIDE)
 			cmd_flags |= DSI_CTRL_CMD_ASYNC_WAIT;
+#endif
 
 		rc = dsi_ctrl_cmd_transfer(display->ctrl[ctrl_idx].ctrl, msg,
 				&cmd_flags);
@@ -6605,6 +6625,11 @@ int dsi_display_get_modes(struct dsi_display *display,
 
 			dsi_display_get_dfps_timing(display, sub_mode,
 					curr_refresh_rate);
+#ifdef CONFIG_FIH
+			if (sub_mode->timing.refresh_rate ==
+					display_mode.timing.refresh_rate)
+				sub_mode->is_preferred = true;
+#endif
 		}
 		end = array_idx;
 		/*
@@ -6840,8 +6865,14 @@ int dsi_display_validate_mode_change(struct dsi_display *display,
 		/* dfps and dynamic clock with const fps use case */
 		if (dsi_display_mode_switch_dfps(cur_mode, adj_mode)) {
 			dsi_panel_get_dfps_caps(display->panel, &dfps_caps);
+#ifdef CONFIG_FIH
+			if ((dfps_caps.dfps_support ||
+				dyn_clk_caps->maintain_const_fps) &&
+			    display->panel->panel_mode == DSI_OP_VIDEO_MODE) {
+#else
 			if (dfps_caps.dfps_support ||
 				dyn_clk_caps->maintain_const_fps) {
+#endif
 				DSI_DEBUG("Mode switch is seamless variable refresh\n");
 				adj_mode->dsi_mode_flags |= DSI_MODE_FLAG_VRR;
 				SDE_EVT32(SDE_EVTLOG_FUNC_CASE1,
@@ -7765,10 +7796,19 @@ int dsi_display_post_kickoff(struct dsi_display *display)
 		 */
 		msleep(100);
 
+#ifdef CONFIG_FIH
+		if (display->panel->panel_mode == DSI_OP_CMD_MODE) {
+			rc = dsi_panel_set_dfps_vfp_update(display->panel, 0);
+			if (rc)
+				DSI_ERR("[%s] failed to set fps for cmd panel, rc=%d\n",
+				       display->name, rc);
+		}
+#else
 		rc = dsi_panel_set_dfps_vfp_update(display->panel, 0);
 		if (rc)
 			DSI_ERR("[%s] failed to set fps for cmd panel, rc=%d\n",
 			       display->name, rc);
+#endif
 
 		atomic_set(&display->vfp_update_pending, 0);
 		mutex_unlock(&display->display_lock);
@@ -8042,11 +8082,28 @@ int dsi_display_enable(struct dsi_display *display)
 		goto error_disable_panel;
 	}
 
+#ifdef CONFIG_FIH
+	/*
+	 * Restore or set initial backlight after display enable.
+	 * In recovery mode, userspace does not set backlight, leaving it at 0.
+	 */
+	{
+		u32 bl = display->panel->bl_config.bl_level;
+
+		if (bl == 0)
+			bl = display->panel->bl_config.bl_max_level / 2;
+		rc = dsi_display_set_backlight(connector, display, bl);
+		if (rc)
+			DSI_WARN("[%s] failed to set initial backlight %d, rc=%d\n",
+				display->name, bl, rc);
+	}
+#else
 	rc = dsi_display_set_backlight(connector, display,
 				       display->panel->bl_config.bl_level);
 	if (rc)
 		pr_warn("[%s]failed to restore previous brightness, rc=%d\n",
 			display->name, rc);
+#endif
 
 	goto error;
 
@@ -8289,6 +8346,11 @@ int dsi_display_unprepare(struct dsi_display *display)
 		DSI_ERR("[%s] failed to disable Link clocks, rc=%d\n",
 		       display->name, rc);
 
+#ifdef CONFIG_FIH
+	/* Free up DSI ERROR event callback before ctrl deinit and clock disable */
+	dsi_display_unregister_error_handler(display);
+#endif
+
 	rc = dsi_display_ctrl_deinit(display);
 	if (rc)
 		DSI_ERR("[%s] failed to deinit controller, rc=%d\n",
@@ -8319,8 +8381,10 @@ int dsi_display_unprepare(struct dsi_display *display)
 
 	mutex_unlock(&display->display_lock);
 
+#ifndef CONFIG_FIH
 	/* Free up DSI ERROR event callback */
 	dsi_display_unregister_error_handler(display);
+#endif
 
 	SDE_EVT32(SDE_EVTLOG_FUNC_EXIT);
 	return rc;

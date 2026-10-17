@@ -1070,8 +1070,14 @@ static int _sde_rm_reserve_lms(
 			lm_count,
 			_lm_ids ? _lm_ids[lm_count] : -1);
 
+#ifdef CONFIG_FIH
+		if (_lm_ids && _lm_ids[lm_count] &&
+				(lm[lm_count])->id != _lm_ids[lm_count])
+			continue;
+#else
 		if (_lm_ids && (lm[lm_count])->id != _lm_ids[lm_count])
 			continue;
+#endif
 
 		if (!_sde_rm_check_lm_and_get_connected_blks(
 				rm, rsvp, reqs, lm[lm_count],
@@ -1101,8 +1107,14 @@ static int _sde_rm_reserve_lms(
 				lm_count,
 				_lm_ids ? _lm_ids[lm_count] : -1);
 
+#ifdef CONFIG_FIH
+			if (_lm_ids && _lm_ids[lm_count] &&
+					(lm[lm_count])->id != _lm_ids[lm_count])
+				continue;
+#else
 			if (_lm_ids && (lm[lm_count])->id != _lm_ids[lm_count])
 				continue;
+#endif
 
 			++lm_count;
 		}
@@ -1211,8 +1223,13 @@ static int _sde_rm_reserve_ctls(
 			iter.blk->id, i,
 			_ctl_ids ? _ctl_ids[i] : -1);
 
+#ifdef CONFIG_FIH
+		if (_ctl_ids && _ctl_ids[i] && (ctls[i]->id != _ctl_ids[i]))
+			continue;
+#else
 		if (_ctl_ids && (ctls[i]->id != _ctl_ids[i]))
 			continue;
+#endif
 
 		SDE_DEBUG("ctl %d match\n", iter.blk->id);
 
@@ -1309,8 +1326,14 @@ static int _sde_rm_reserve_dsc(
 		memset(&dsc, 0, sizeof(dsc));
 		alloc_count = 0;
 
+#ifdef CONFIG_FIH
+		if (_dsc_ids && _dsc_ids[alloc_count] &&
+				(iter_i.blk->id != _dsc_ids[alloc_count]))
+			continue;
+#else
 		if (_dsc_ids && (iter_i.blk->id != _dsc_ids[alloc_count]))
 			continue;
+#endif
 
 		if (!_sde_rm_check_dsc(rm, rsvp, iter_i.blk, NULL,
 					 pp[alloc_count]))
@@ -1331,9 +1354,15 @@ static int _sde_rm_reserve_dsc(
 			if (iter_i.blk == iter_j.blk)
 				continue;
 
+#ifdef CONFIG_FIH
+			if (_dsc_ids && _dsc_ids[alloc_count] &&
+					(iter_j.blk->id != _dsc_ids[alloc_count]))
+				continue;
+#else
 			if (_dsc_ids && (iter_j.blk->id !=
 					_dsc_ids[alloc_count]))
 				continue;
+#endif
 
 			if (!_sde_rm_check_dsc(rm, rsvp, iter_j.blk,
 					 iter_i.blk, pp[alloc_count]))

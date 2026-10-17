@@ -105,6 +105,9 @@ struct mdss_pll_resources {
 	unsigned long	vco_cached_rate;
 	u32		cached_cfg0;
 	u32		cached_cfg1;
+#ifdef CONFIG_FIH_RC2
+	bool	cached_cfg1_valid;
+#endif
 	u32		cached_outdiv;
 
 	u32		cached_postdiv1;

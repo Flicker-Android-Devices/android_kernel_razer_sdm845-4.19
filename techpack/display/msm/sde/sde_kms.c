@@ -2695,6 +2695,13 @@ static int sde_kms_cont_splash_config(struct msm_kms *kms)
 
 		crtc->state->encoder_mask = (1 << drm_encoder_index(encoder));
 
+#ifdef CONFIG_FIH
+		if (list_empty(&connector->modes)) {
+			SDE_ERROR("connector has no modes for cont splash\n");
+			return -EINVAL;
+		}
+#endif
+
 		/* currently consider modes[0] as the preferred mode */
 		drm_mode = list_first_entry(&connector->modes,
 				struct drm_display_mode, head);

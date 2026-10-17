@@ -339,6 +339,9 @@ static void dsi_ctrl_dma_cmd_wait_for_done(struct work_struct *work)
 		} else {
 			DSI_CTRL_ERR(dsi_ctrl,
 					"Command transfer failed\n");
+#ifdef CONFIG_FIH
+			dsi_ctrl->dma_cmd_rc = -ETIMEDOUT;
+#endif
 		}
 		dsi_ctrl_disable_status_interrupt(dsi_ctrl,
 					DSI_SINT_CMD_MODE_DMA_DONE);
@@ -1382,6 +1385,9 @@ static int dsi_message_tx(struct dsi_ctrl *dsi_ctrl,
 	u8 *buffer = NULL;
 	u32 cnt = 0;
 	u8 *cmdbuf;
+#ifdef CONFIG_FIH
+	dsi_ctrl->dma_cmd_rc = 0;
+#endif
 
 	/* Select the tx mode to transfer the command */
 	dsi_message_setup_tx_mode(dsi_ctrl, msg->tx_len, flags);
@@ -1477,6 +1483,10 @@ static int dsi_message_tx(struct dsi_ctrl *dsi_ctrl,
 
 kickoff:
 	dsi_kickoff_msg_tx(dsi_ctrl, msg, &cmd, &cmd_mem, *flags);
+#ifdef CONFIG_FIH
+	if (!rc && !(flags && (*flags & DSI_CTRL_CMD_ASYNC_WAIT)))
+		rc = dsi_ctrl->dma_cmd_rc;
+#endif
 error:
 	if (buffer)
 		devm_kfree(&dsi_ctrl->pdev->dev, buffer);
@@ -2299,6 +2309,11 @@ int dsi_ctrl_async_timing_update(struct dsi_ctrl *dsi_ctrl,
 		return -EINVAL;
 	}
 
+#ifdef CONFIG_FIH
+	if (dsi_ctrl->host_config.panel_mode == DSI_OP_CMD_MODE)
+		return 0;
+#endif
+
 	mutex_lock(&dsi_ctrl->ctrl_lock);
 
 	rc = dsi_ctrl_check_state(dsi_ctrl, DSI_CTRL_OP_ASYNC_TIMING,
@@ -2337,6 +2352,11 @@ int dsi_ctrl_timing_db_update(struct dsi_ctrl *dsi_ctrl,
 		DSI_CTRL_ERR(dsi_ctrl, "Invalid dsi_ctrl\n");
 		return -EINVAL;
 	}
+
+#ifdef CONFIG_FIH
+	if (dsi_ctrl->host_config.panel_mode == DSI_OP_CMD_MODE)
+		return 0;
+#endif
 
 	mutex_lock(&dsi_ctrl->ctrl_lock);
 

@@ -228,6 +228,7 @@ struct dsi_panel {
 #ifdef CONFIG_FIH
 	bool ddic_scaling_en;
 	bool disable_sending_pps;
+	bool dcs_cmd_by_left;
 
 	u32 pre_switch_vfp;
 	u32 num_idle_frames;

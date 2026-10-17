@@ -174,6 +174,14 @@ int dsi_clk_update_parent(struct dsi_clk_link_set *parent,
 {
 	int rc = 0;
 
+#ifdef CONFIG_FIH
+	if (!child || !parent || !child->byte_clk || !parent->byte_clk ||
+	    !child->pixel_clk || !parent->pixel_clk) {
+		DSI_ERR("invalid clk handles for reparenting\n");
+		return -EINVAL;
+	}
+#endif
+
 	rc = clk_set_parent(child->byte_clk, parent->byte_clk);
 	if (rc) {
 		DSI_ERR("failed to set byte clk parent\n");

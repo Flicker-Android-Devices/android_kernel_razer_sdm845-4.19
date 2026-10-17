@@ -352,6 +352,14 @@ static inline int pclk_mux_write_sel_sub(struct mdss_pll_resources *rsc,
 	return 0;
 }
 
+static void dsi_pll_cache_cfg1(struct mdss_pll_resources *rsc, u32 cfg1)
+{
+	rsc->cached_cfg1 = cfg1;
+#ifdef CONFIG_FIH_RC2
+	rsc->cached_cfg1_valid = true;
+#endif
+}
+
 static inline int pclk_mux_write_sel(void *context, unsigned int reg,
 					unsigned int val)
 {
@@ -365,8 +373,13 @@ static inline int pclk_mux_write_sel(void *context, unsigned int reg,
 	}
 
 	rc = pclk_mux_write_sel_sub(rsc, reg, val);
-	if (!rc && rsc->slave)
+	if (!rc && rsc->slave) {
 		rc = pclk_mux_write_sel_sub(rsc->slave, reg, val);
+#ifdef CONFIG_FIH_RC2
+		if (!rc)
+			dsi_pll_cache_cfg1(rsc->slave, val);
+#endif
+	}
 
 	(void)mdss_pll_resource_enable(rsc, false);
 
@@ -376,7 +389,7 @@ static inline int pclk_mux_write_sel(void *context, unsigned int reg,
 	 * clock framework won't call parent_set and hence dsiclk_sel
 	 * bit won't be programmed. e.g. dfps update use case.
 	 */
-	rsc->cached_cfg1 = val;
+	dsi_pll_cache_cfg1(rsc, val);
 
 	return rc;
 }
@@ -404,11 +417,15 @@ static void dsi_pll_config_slave(struct mdss_pll_resources *rsc)
 		return;
 	}
 
-	/* check to see if the source of DSI1 PLL bitclk is set to external */
+	/* SDM845's two PHYs share the interface clock and GDSC. */
 	reg = MDSS_PLL_REG_R(orsc->phy_base, PHY_CMN_CLK_CFG1);
-	reg &= (BIT(2) | BIT(3));
-	if (reg == 0x04)
-		rsc->slave = pll_rsc_db[DSI_PLL_1]; /* external source */
+	if ((reg & (BIT(2) | BIT(3))) == BIT(2)) {
+		rsc->slave = orsc; /* external source */
+#ifdef CONFIG_FIH_RC2
+		if (!orsc->cached_cfg1_valid)
+			dsi_pll_cache_cfg1(orsc, reg);
+#endif
+	}
 
 	pr_debug("Slave PLL %s\n", rsc->slave ? "configured" : "absent");
 }
@@ -683,6 +700,13 @@ static int vco_10nm_set_rate(struct clk_hw *hw, unsigned long rate,
 		       rsc->index, rc);
 		return rc;
 	}
+
+#ifdef CONFIG_FIH_RC2
+	if (!rsc->cached_cfg1_valid)
+		dsi_pll_cache_cfg1(rsc,
+				   MDSS_PLL_REG_R(rsc->phy_base,
+						  PHY_CMN_CLK_CFG1));
+#endif
 
 	dsi_pll_init_val(rsc);
 
@@ -1126,12 +1150,13 @@ static void vco_10nm_unprepare(struct clk_hw *hw)
 	 * value is programmed prior to PLL being locked
 	 */
 	if (pll->handoff_resources) {
-		pll->cached_cfg1 = MDSS_PLL_REG_R(pll->phy_base,
-						  PHY_CMN_CLK_CFG1);
+		dsi_pll_cache_cfg1(pll,
+				   MDSS_PLL_REG_R(pll->phy_base,
+						  PHY_CMN_CLK_CFG1));
 		if (pll->slave)
-			pll->slave->cached_cfg1 =
-				MDSS_PLL_REG_R(pll->slave->phy_base,
-					       PHY_CMN_CLK_CFG1);
+			dsi_pll_cache_cfg1(pll->slave,
+					   MDSS_PLL_REG_R(pll->slave->phy_base,
+							  PHY_CMN_CLK_CFG1));
 	}
 
 	dsi_pll_disable(vco);
