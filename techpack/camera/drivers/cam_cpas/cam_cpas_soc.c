@@ -192,10 +192,20 @@ static int cam_cpas_parse_node_tree(struct cam_cpas *cpas_core,
 	uint32_t client_idx = 0, cell_idx = 0, level_idx = 0;
 	int rc = 0, count = 0, i;
 
+#ifdef CONFIG_FIH
+	mutex_init(&cpas_core->tree_lock);
+#endif
+
 	camera_bus_node = of_find_node_by_name(of_node, "camera-bus-nodes");
 	if (!camera_bus_node) {
+#ifdef CONFIG_FIH
+		CAM_WARN(CAM_CPAS,
+			"Camera Bus node not found in cpas DT node, fallback to legacy mode");
+		return 0;
+#else
 		CAM_ERR(CAM_CPAS, "Camera Bus node not found in cpas DT node");
 		return -EINVAL;
+#endif
 	}
 
 	soc_private->camera_bus_node = camera_bus_node;
@@ -395,7 +405,9 @@ static int cam_cpas_parse_node_tree(struct cam_cpas *cpas_core,
 			}
 		}
 	}
+#ifndef CONFIG_FIH
 	mutex_init(&cpas_core->tree_lock);
+#endif
 	cam_cpas_util_debug_parse_data(soc_private);
 
 	return 0;
