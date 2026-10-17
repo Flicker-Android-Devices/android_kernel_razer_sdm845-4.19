@@ -587,8 +587,7 @@ static void msm_gpio_dbg_show(struct seq_file *s, struct gpio_chip *chip)
 				skipped_gpio,
 				skipped_num);
 			if (rc < 0) {
-				pr_err("Error reading fih,skipped-gpio-list rc:%d
-", rc);
+				pr_err("Error reading fih,skipped-gpio-list rc:%d\n", rc);
 			}
 		}
 	}
@@ -600,8 +599,7 @@ static void msm_gpio_dbg_show(struct seq_file *s, struct gpio_chip *chip)
 		if ((skipped_num > 0) && (skipped_gpio != NULL) && (rc == 0)) {
 			for (k = 0; k < skipped_num; ++k) {
 				if (i == skipped_gpio[k]) {
-					pr_err("Skip gpio:%u
-", skipped_gpio[k]);
+					pr_err("Skip gpio:%u\n", skipped_gpio[k]);
 					skipped = 1;
 				}
 			}
