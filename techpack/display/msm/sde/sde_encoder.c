@@ -377,6 +377,40 @@ static bool _sde_encoder_is_autorefresh_enabled(
 			CONNECTOR_PROP_AUTOREFRESH) ? true : false;
 }
 
+#ifdef CONFIG_FIH
+static bool _sde_encoder_is_dsc_enabled(struct drm_encoder *drm_enc)
+{
+	struct sde_encoder_virt *sde_enc;
+	struct msm_compression_info *comp_info;
+	struct list_head *connector_list;
+	struct drm_connector *conn_iter;
+	int rc;
+
+	if (!drm_enc)
+		return false;
+
+	sde_enc  = to_sde_encoder_virt(drm_enc);
+	comp_info = &sde_enc->mode_info.comp_info;
+
+	if (comp_info->comp_type == MSM_DISPLAY_COMPRESSION_DSC)
+		return true;
+
+	if (drm_enc->dev) {
+		connector_list = &drm_enc->dev->mode_config.connector_list;
+		list_for_each_entry(conn_iter, connector_list, head) {
+			if (conn_iter->encoder == drm_enc && conn_iter->state) {
+				rc = sde_connector_state_get_mode_info(conn_iter->state,
+						&sde_enc->mode_info);
+				if (!rc && sde_enc->mode_info.comp_info.comp_type ==
+						MSM_DISPLAY_COMPRESSION_DSC)
+					return true;
+			}
+		}
+	}
+
+	return false;
+}
+#else
 static bool _sde_encoder_is_dsc_enabled(struct drm_encoder *drm_enc)
 {
 	struct sde_encoder_virt *sde_enc;
@@ -390,6 +424,7 @@ static bool _sde_encoder_is_dsc_enabled(struct drm_encoder *drm_enc)
 
 	return (comp_info->comp_type == MSM_DISPLAY_COMPRESSION_DSC);
 }
+#endif
 
 static void sde_configure_qdss(struct sde_encoder_virt *sde_enc,
 				struct sde_hw_qdss *hw_qdss,
@@ -1331,6 +1366,10 @@ static void _sde_encoder_dsc_pipe_cfg(struct sde_hw_dsc *hw_dsc,
 		struct sde_hw_pingpong *hw_dsc_pp,
 		bool half_panel_partial_update)
 {
+#ifdef CONFIG_FIH
+	if (!hw_dsc_pp)
+		hw_dsc_pp = hw_pp;
+#endif
 	if (!enable) {
 		/*
 		 * avoid disabling dsc encoder in pp-block as it is
@@ -1488,6 +1527,10 @@ static int _sde_encoder_dsc_2_lm_2_enc_2_intf(struct sde_encoder_virt *sde_enc,
 		hw_pp[i] = sde_enc->hw_pp[i];
 		hw_dsc[i] = sde_enc->hw_dsc[i];
 		hw_dsc_pp[i] = sde_enc->hw_dsc_pp[i];
+#ifdef CONFIG_FIH
+		if (!hw_dsc_pp[i])
+			hw_dsc_pp[i] = hw_pp[i];
+#endif
 
 		if (!hw_pp[i] || !hw_dsc[i] || !hw_dsc_pp[i]) {
 			SDE_ERROR_ENC(sde_enc, "invalid params for DSC\n");
@@ -3447,6 +3490,25 @@ static void sde_encoder_virt_enable(struct drm_encoder *drm_enc)
 
 	if (drm_enc->crtc && !sde_enc->crtc)
 		sde_enc->crtc = drm_enc->crtc;
+
+#ifdef CONFIG_FIH
+	if (drm_enc->dev && !sde_enc->mode_info.comp_info.comp_type) {
+		struct list_head *connector_list = &drm_enc->dev->mode_config.connector_list;
+		struct drm_connector *conn_iter;
+
+		list_for_each_entry(conn_iter, connector_list, head) {
+			if (conn_iter->encoder == drm_enc && conn_iter->state) {
+				sde_connector_state_get_mode_info(conn_iter->state,
+						&sde_enc->mode_info);
+				break;
+			}
+		}
+	}
+	for (i = 0; i < MAX_CHANNELS_PER_ENC; i++) {
+		if (!sde_enc->hw_dsc_pp[i])
+			sde_enc->hw_dsc_pp[i] = sde_enc->hw_pp[i];
+	}
+#endif
 
 	comp_info = &sde_enc->mode_info.comp_info;
 	cur_mode = &sde_enc->base.crtc->state->adjusted_mode;
@@ -6104,6 +6166,12 @@ static void _sde_encoder_cache_hw_res_cont_splash(
 		sde_enc->hw_dsc[i] = (struct sde_hw_dsc *) dsc_iter.hw;
 	}
 
+#ifdef CONFIG_FIH
+	for (i = 0; i < MAX_CHANNELS_PER_ENC; i++) {
+		sde_enc->hw_dsc_pp[i] = sde_enc->hw_pp[i];
+	}
+#endif
+
 	/*
 	 * If we have multiple phys encoders with one controller, make
 	 * sure to populate the controller pointer in both phys encoders.
@@ -6232,6 +6300,10 @@ int sde_encoder_update_caps_for_cont_splash(struct drm_encoder *encoder,
 			"conn: ->get_mode_info failed. ret=%d\n", ret);
 		return ret;
 	}
+
+#ifdef CONFIG_FIH
+	sde_enc->mode_info = sde_conn_state->mode_info;
+#endif
 
 	if (sde_conn->encoder) {
 		conn->state->best_encoder = sde_conn->encoder;
