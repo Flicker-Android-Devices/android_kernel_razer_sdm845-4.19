@@ -30,6 +30,7 @@
 #include <drm/drm_atomic.h>
 #include <drm/drm_mode.h>
 #include <drm/drm_print.h>
+#include <drm/drm_property.h>
 #include <drm/drm_writeback.h>
 #include <linux/sync_file.h>
 
@@ -910,6 +911,8 @@ static int drm_atomic_plane_set_property(struct drm_plane *plane,
 	} else if (property == plane->alpha_property) {
 		state->alpha = val;
 	} else if (property == plane->rotation_property) {
+		if (!(val & DRM_MODE_ROTATE_MASK))
+			val |= DRM_MODE_ROTATE_0;
 		if (!is_power_of_2(val & DRM_MODE_ROTATE_MASK)) {
 			DRM_DEBUG_ATOMIC("[PLANE:%d:%s] bad rotation bitmask: 0x%llx\n",
 					 plane->base.id, plane->name, val);
@@ -2081,6 +2084,8 @@ int drm_atomic_check_only(struct drm_atomic_state *state)
 	for_each_new_plane_in_state(state, plane, plane_state, i) {
 		ret = drm_atomic_plane_check(plane, plane_state);
 		if (ret) {
+			pr_err_ratelimited("[DRM_ATOMIC_ERR] [PLANE:%d:%s] atomic core check failed: %d\n",
+					 plane->base.id, plane->name, ret);
 			DRM_DEBUG_ATOMIC("[PLANE:%d:%s] atomic core check failed\n",
 					 plane->base.id, plane->name);
 			return ret;
@@ -2090,6 +2095,8 @@ int drm_atomic_check_only(struct drm_atomic_state *state)
 	for_each_new_crtc_in_state(state, crtc, crtc_state, i) {
 		ret = drm_atomic_crtc_check(crtc, crtc_state);
 		if (ret) {
+			pr_err_ratelimited("[DRM_ATOMIC_ERR] [CRTC:%d:%s] atomic core check failed: %d\n",
+					 crtc->base.id, crtc->name, ret);
 			DRM_DEBUG_ATOMIC("[CRTC:%d:%s] atomic core check failed\n",
 					 crtc->base.id, crtc->name);
 			return ret;
@@ -2099,6 +2106,8 @@ int drm_atomic_check_only(struct drm_atomic_state *state)
 	for_each_new_connector_in_state(state, conn, conn_state, i) {
 		ret = drm_atomic_connector_check(conn, conn_state);
 		if (ret) {
+			pr_err_ratelimited("[DRM_ATOMIC_ERR] [CONNECTOR:%d:%s] atomic core check failed: %d\n",
+					 conn->base.id, conn->name, ret);
 			DRM_DEBUG_ATOMIC("[CONNECTOR:%d:%s] atomic core check failed\n",
 					 conn->base.id, conn->name);
 			return ret;
@@ -2109,6 +2118,7 @@ int drm_atomic_check_only(struct drm_atomic_state *state)
 		ret = config->funcs->atomic_check(state->dev, state);
 
 		if (ret) {
+			pr_err_ratelimited("[DRM_ATOMIC_ERR] atomic driver check failed: %d\n", ret);
 			DRM_DEBUG_ATOMIC("atomic driver check for %p failed: %d\n",
 					 state, ret);
 			return ret;
@@ -2118,6 +2128,8 @@ int drm_atomic_check_only(struct drm_atomic_state *state)
 	if (!state->allow_modeset) {
 		for_each_new_crtc_in_state(state, crtc, crtc_state, i) {
 			if (drm_atomic_crtc_needs_modeset(crtc_state)) {
+				pr_err_ratelimited("[DRM_ATOMIC_ERR] [CRTC:%d:%s] requires full modeset\n",
+						 crtc->base.id, crtc->name);
 				DRM_DEBUG_ATOMIC("[CRTC:%d:%s] requires full modeset\n",
 						 crtc->base.id, crtc->name);
 				return -EINVAL;
@@ -2745,11 +2757,14 @@ retry:
 
 		obj = drm_mode_object_find(dev, file_priv, obj_id, DRM_MODE_OBJECT_ANY);
 		if (!obj) {
+			pr_err_ratelimited("[DRM_ATOMIC_ERR] obj_id %u not found\n", obj_id);
 			ret = -ENOENT;
 			goto out;
 		}
 
 		if (!obj->properties) {
+			pr_err_ratelimited("[DRM_ATOMIC_ERR] obj_id %u (type 0x%x) has no properties\n",
+					   obj_id, obj->type);
 			drm_mode_object_put(obj);
 			ret = -ENOENT;
 			goto out;
@@ -2776,6 +2791,26 @@ retry:
 
 			prop = drm_mode_obj_find_prop_id(obj, prop_id);
 			if (!prop) {
+				struct drm_property *any_prop = drm_property_find(dev, file_priv, prop_id);
+
+				if (any_prop) {
+					int p_idx;
+
+					for (p_idx = 0; p_idx < obj->properties->count; p_idx++) {
+						if (!strcmp(obj->properties->properties[p_idx]->name, any_prop->name)) {
+							prop = obj->properties->properties[p_idx];
+							pr_warn_ratelimited("[DRM_ATOMIC] matched prop '%s' by name for obj_id %u (requested id %u -> obj prop id %u)\n",
+									   any_prop->name, obj_id, prop_id, prop->base.id);
+							break;
+						}
+					}
+				}
+			}
+			if (!prop) {
+				struct drm_property *any_prop = drm_property_find(dev, file_priv, prop_id);
+				pr_err_ratelimited("[DRM_ATOMIC_ERR] prop_id %u ('%s') not found on obj_id %u (type 0x%x)\n",
+						   prop_id, any_prop ? any_prop->name : "unknown",
+						   obj_id, obj->type);
 				drm_mode_object_put(obj);
 				ret = -ENOENT;
 				goto out;
@@ -2792,6 +2827,8 @@ retry:
 			ret = drm_atomic_set_property(state, obj, prop,
 						      prop_value);
 			if (ret) {
+				pr_err_ratelimited("[DRM_ATOMIC_ERR] set_property returned %d (prop '%s' id %u, obj_id %u type 0x%x, val 0x%llx)\n",
+						   ret, prop->name, prop_id, obj_id, obj->type, prop_value);
 				drm_mode_object_put(obj);
 				goto out;
 			}
@@ -2804,18 +2841,26 @@ retry:
 
 	ret = prepare_signaling(dev, state, arg, file_priv, &fence_state,
 				&num_fences);
-	if (ret)
+	if (ret) {
+		pr_err_ratelimited("[DRM_ATOMIC_ERR] prepare_signaling returned %d\n", ret);
 		goto out;
+	}
 
 	if (arg->flags & DRM_MODE_ATOMIC_TEST_ONLY) {
 		ret = drm_atomic_check_only(state);
+		if (ret)
+			pr_err_ratelimited("[DRM_ATOMIC_ERR] TEST_ONLY check_only returned %d\n", ret);
 	} else if (arg->flags & DRM_MODE_ATOMIC_NONBLOCK) {
 		ret = drm_atomic_nonblocking_commit(state);
+		if (ret)
+			pr_err_ratelimited("[DRM_ATOMIC_ERR] NONBLOCK commit returned %d\n", ret);
 	} else {
 		if (unlikely(drm_debug & DRM_UT_STATE))
 			drm_atomic_print_state(state);
 
 		ret = drm_atomic_commit(state);
+		if (ret)
+			pr_err_ratelimited("[DRM_ATOMIC_ERR] atomic_commit returned %d\n", ret);
 	}
 
 out:
