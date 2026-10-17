@@ -2440,8 +2440,10 @@ static void a6xx_platform_setup(struct adreno_device *adreno_dev)
 	if (ADRENO_FEATURE(adreno_dev, ADRENO_SPTP_PC))
 		set_bit(ADRENO_SPTP_PC_CTRL, &adreno_dev->pwrctrl_flag);
 
+#ifndef CONFIG_FIH
 	if (!ADRENO_FEATURE(adreno_dev, ADRENO_APRIV))
 		gpudev->cp_rb_cntl |= (1 << 27);
+#endif
 
 	/* Check efuse bits for various capabilties */
 	a6xx_check_features(adreno_dev);
