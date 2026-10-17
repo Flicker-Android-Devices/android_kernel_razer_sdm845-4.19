@@ -162,7 +162,7 @@
 		qcom,sde-vbif-qos-nrt-remap = <3 3 3 3 3 3 3 3>;
 
 		qcom,sde-danger-lut = <0x0000000f 0x0000ffff 0x00000000
-			0x00000000>;
+			0x00000000 0x0000ffff>;
 		qcom,sde-safe-lut-linear =
 			<4 0xfff8>,
 			<0 0xfff0>;
