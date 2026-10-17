@@ -3693,6 +3693,20 @@ static int _sde_qos_parse_dt_cfg(struct sde_mdss_cfg *cfg, int *prop_count,
 	if (!cfg->perf.creq_lut || !cfg->perf.safe_lut || !cfg->perf.danger_lut)
 		goto end;
 
+#ifdef CONFIG_FIH
+	if (prop_exists[QOS_DANGER_LUT]) {
+		int count = min_t(int, prop_count[QOS_DANGER_LUT],
+				(int)(SDE_QOS_LUT_USAGE_MAX * qos_count));
+
+		for (i = 0; i < count; i++) {
+			cfg->perf.danger_lut[i] =
+				PROP_VALUE_ACCESS(prop_value,
+						QOS_DANGER_LUT, i);
+			SDE_DEBUG("danger usage:%i lut:0x%x\n",
+					i, cfg->perf.danger_lut[i]);
+		}
+	}
+#else
 	if (prop_exists[QOS_DANGER_LUT] &&
 	    prop_count[QOS_DANGER_LUT] >= (SDE_QOS_LUT_USAGE_MAX * qos_count)) {
 		for (i = 0; i < prop_count[QOS_DANGER_LUT]; i++) {
@@ -3703,6 +3717,7 @@ static int _sde_qos_parse_dt_cfg(struct sde_mdss_cfg *cfg, int *prop_count,
 					i, cfg->perf.danger_lut[i]);
 		}
 	}
+#endif
 
 	for (i = 0; i < SDE_QOS_LUT_USAGE_MAX; i++) {
 		static const u32 prop_creq_key[SDE_QOS_LUT_USAGE_MAX] = {

@@ -334,10 +334,17 @@ static int wled_module_enable(struct wled *wled, int val)
 		usleep_range(WLED_SOFT_START_DLY_US,
 				WLED_SOFT_START_DLY_US + 1000);
 
+#ifdef CONFIG_FIH
+		if (!wled->auto_calib_done && wled->ovp_irq > 0 && wled->ovp_irq_disabled) {
+			enable_irq(wled->ovp_irq);
+			wled->ovp_irq_disabled = false;
+		}
+#else
 		if (wled->ovp_irq > 0 && wled->ovp_irq_disabled) {
 			enable_irq(wled->ovp_irq);
 			wled->ovp_irq_disabled = false;
 		}
+#endif
 	} else {
 		if (wled->ovp_irq > 0 && !wled->ovp_irq_disabled) {
 			disable_irq(wled->ovp_irq);
@@ -836,8 +843,12 @@ static int wled_auto_calibrate(struct wled *wled)
 
 	if (!sink_config) {
 		pr_err("No valid WLED sinks found\n");
+#ifdef CONFIG_FIH
+		sink_config = (wled->cfg.string_cfg << WLED_SINK_CURR_SINK_SHFT);
+#else
 		wled->force_mod_disable = true;
 		goto failed_calib;
+#endif
 	}
 
 	/* write the new sink configuration */
@@ -996,13 +1007,24 @@ static int wled_auto_calibrate_at_init(struct wled *wled)
 
 static void handle_ovp_fault(struct wled *wled)
 {
+#ifndef CONFIG_FIH
 	int rc;
+#endif
 
 	if (!wled->cfg.auto_calib_enabled)
 		return;
 
 	mutex_lock(&wled->lock);
 	if (wled->auto_calib_done) {
+#ifdef CONFIG_FIH
+		pr_warn_ratelimited("WLED: OVP persists, keep module enabled (disabling OVP IRQ)\n");
+		if (wled->ovp_irq > 0 && !wled->ovp_irq_disabled) {
+			disable_irq_nosync(wled->ovp_irq);
+			wled->ovp_irq_disabled = true;
+		}
+		mutex_unlock(&wled->lock);
+		return;
+#else
 		pr_warn("Disabling module since OVP persists\n");
 		rc = regmap_update_bits(wled->regmap,
 				wled->ctrl_addr + WLED_CTRL_MOD_ENABLE,
@@ -1011,6 +1033,7 @@ static void handle_ovp_fault(struct wled *wled)
 			wled->force_mod_disable = true;
 		mutex_unlock(&wled->lock);
 		return;
+#endif
 	}
 
 	if (wled->ovp_irq > 0 && !wled->ovp_irq_disabled) {

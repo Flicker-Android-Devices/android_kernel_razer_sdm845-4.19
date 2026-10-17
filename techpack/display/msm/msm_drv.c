@@ -51,6 +51,9 @@
 #include "msm_mmu.h"
 #include "sde_wb.h"
 #include "sde_dbg.h"
+#ifdef CONFIG_FIH
+#include "dsi_display.h"
+#endif
 
 /*
  * MSM driver version:
@@ -2072,6 +2075,18 @@ static int add_display_components(struct device *dev,
 
 			component_match_add(dev, matchptr, compare_of, node);
 		}
+
+#ifdef CONFIG_FIH
+		for (i = 0; i < MAX_DSI_ACTIVE_DISPLAY; i++) {
+			node = dsi_display_get_boot_display(i);
+			if (node != NULL) {
+				component_match_add(dev, matchptr, compare_of, node);
+			} else if (i == DSI_PRIMARY) {
+				DRM_INFO("primary dsi boot display not found yet, deferring\n");
+				return -EPROBE_DEFER;
+			}
+		}
+#endif
 
 		return 0;
 	}

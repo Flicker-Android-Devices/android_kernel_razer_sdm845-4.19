@@ -1316,6 +1316,10 @@ int sde_core_perf_init(struct sde_core_perf *perf,
 		perf->max_core_clk_rate = SDE_PERF_DEFAULT_MAX_CORE_CLK_RATE;
 	}
 
+#ifdef CONFIG_FIH
+	perf->perf_tune.min_core_clk = perf->max_core_clk_rate;
+#endif
+
 	return 0;
 
 err:

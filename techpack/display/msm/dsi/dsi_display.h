@@ -288,6 +288,10 @@ struct dsi_display {
 int dsi_display_dev_probe(struct platform_device *pdev);
 int dsi_display_dev_remove(struct platform_device *pdev);
 
+#ifdef CONFIG_FIH
+struct device_node *dsi_display_get_boot_display(int index);
+#endif
+
 /**
  * dsi_display_get_num_of_displays() - returns number of display devices
  *				       supported.

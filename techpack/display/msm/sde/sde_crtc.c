@@ -4053,6 +4053,9 @@ static void sde_crtc_disable(struct drm_crtc *crtc)
 	SDE_EVT32(DRMID(crtc), sde_crtc->enabled,
 			crtc->state->active, crtc->state->enable);
 	sde_crtc->enabled = false;
+#ifdef CONFIG_FIH
+	crtc->enabled = false;
+#endif
 
 	/* Try to disable uidle */
 	sde_core_perf_crtc_update_uidle(crtc, false);
@@ -4199,6 +4202,9 @@ static void sde_crtc_enable(struct drm_crtc *crtc,
 	}
 
 	sde_crtc->enabled = true;
+#ifdef CONFIG_FIH
+	crtc->enabled = true;
+#endif
 	sde_cp_crtc_enable(crtc);
 	/* update color processing on resume */
 	event.type = DRM_EVENT_CRTC_POWER;
@@ -6673,7 +6679,6 @@ void sde_crtc_update_cont_splash_settings(struct drm_crtc *crtc)
 	struct sde_kms *kms = NULL;
 	struct msm_drm_private *priv;
 	struct sde_crtc *sde_crtc;
-	u64 rate;
 
 	if (!crtc || !crtc->state || !crtc->dev || !crtc->dev->dev_private) {
 		SDE_ERROR("invalid crtc\n");
@@ -6692,8 +6697,22 @@ void sde_crtc_update_cont_splash_settings(struct drm_crtc *crtc)
 
 	/* update core clk value for initial state with cont-splash */
 	sde_crtc = to_sde_crtc(crtc);
-	rate = sde_power_clk_get_rate(&priv->phandle, kms->perf.clk_name);
-	sde_crtc->cur_perf.core_clk_rate = (rate > 0) ?
-					rate : kms->perf.max_core_clk_rate;
-	sde_crtc->cur_perf.core_clk_rate = kms->perf.max_core_clk_rate;
+#ifndef CONFIG_FIH
+	{
+		u64 rate;
+
+		rate = sde_power_clk_get_rate(&priv->phandle, kms->perf.clk_name);
+		sde_crtc->cur_perf.core_clk_rate = (rate > 0) ?
+						rate : kms->perf.max_core_clk_rate;
+		sde_crtc->cur_perf.core_clk_rate = kms->perf.max_core_clk_rate;
+	}
+#else
+	/*
+	 * Stock 4.9 keeps cur_perf.core_clk_rate at 0 during cont_splash init,
+	 * ensuring that the first commit detects a clock rate increase
+	 * (new->core_clk_rate > old->core_clk_rate) and triggers
+	 * sde_power_clk_set_rate to actively ramp the hardware clock to max_core_clk_rate (430MHz).
+	 */
+	sde_crtc->cur_perf.core_clk_rate = 0;
+#endif
 }

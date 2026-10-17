@@ -283,6 +283,9 @@ struct dsi_ctrl {
 	struct workqueue_struct *dma_cmd_workq;
 	bool dma_wait_queued;
 	atomic_t dma_irq_trig;
+#ifdef CONFIG_FIH
+	int dma_cmd_rc;
+#endif
 
 	/* Debug Information */
 	struct dentry *debugfs_root;

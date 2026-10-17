@@ -6,7 +6,7 @@
 #include <linux/of.h>
 #include <linux/delay.h>
 #include <linux/slab.h>
-#ifdef CONFIG_FIH_RC2
+#if defined(CONFIG_FIH) || defined(CONFIG_FIH_RC2)
 #include <linux/gpio.h>
 #endif
 
@@ -174,7 +174,7 @@ static int dsi_pwr_enable_vregs(struct dsi_regulator_info *regs, bool enable)
 		}
 	} else {
 		for (i = (regs->count - 1); i >= 0; i--) {
-#ifdef CONFIG_FIH_RC2
+#if defined(CONFIG_FIH) || defined(CONFIG_FIH_RC2)
 			if (i == 0 && !strcmp(regs->vregs[i].vreg_name, "wqhd-vddio")) {
 				gpio_set_value(6, 0); // Reset pin
 			}

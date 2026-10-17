@@ -40,6 +40,57 @@ static struct dsi_display_boot_param boot_displays[MAX_DSI_ACTIVE_DISPLAY] = {
 	{.boot_param = dsi_display_secondary},
 };
 
+#ifdef CONFIG_FIH
+static struct device_node *primary_active_node;
+static struct device_node *secondary_active_node;
+static int dsi_display_parse_boot_display_selection(void);
+static bool boot_displays_parsed;
+
+struct device_node *dsi_display_get_boot_display(int index)
+{
+	struct device_node *node;
+	struct device_node *active_node = NULL;
+
+	if (index == DSI_PRIMARY && primary_active_node)
+		return primary_active_node;
+	else if (index == DSI_SECONDARY && secondary_active_node)
+		return secondary_active_node;
+
+	if (!boot_displays_parsed) {
+		dsi_display_parse_boot_display_selection();
+		boot_displays_parsed = true;
+	}
+
+	if (index >= 0 && index < MAX_DSI_ACTIVE_DISPLAY) {
+		for_each_compatible_node(node, NULL, "qcom,dsi-display") {
+			const char *label = of_get_property(node, "label", NULL);
+
+			if (boot_displays[index].boot_disp_en &&
+			    boot_displays[index].name[0]) {
+				if ((label && !strcmp(label, boot_displays[index].name)) ||
+				    !strcmp(node->name, boot_displays[index].name)) {
+					pr_info("dsi_display_get_boot_display[%d]: matched '%s'\n",
+						index, label ? label : node->name);
+					return node;
+				}
+			}
+
+			if (of_property_read_bool(node, "qcom,dsi-display-active"))
+				active_node = node;
+		}
+
+		if (index == DSI_PRIMARY && active_node) {
+			const char *label = of_get_property(active_node, "label", NULL);
+			pr_info("dsi_display_get_boot_display[0]: fallback to active_node '%s'\n",
+				label ? label : active_node->name);
+			return active_node;
+		}
+	}
+
+	return NULL;
+}
+#endif
+
 static const struct of_device_id dsi_display_dt_match[] = {
 	{.compatible = "qcom,dsi-display"},
 	{}
@@ -53,6 +104,15 @@ static void dsi_display_mask_ctrl_error_interrupts(struct dsi_display *display,
 
 	if (!display)
 		return;
+
+#ifdef CONFIG_FIH
+	/* Keep FIFO overflow and underflow masked under CONFIG_FIH */
+	if (!enable && display->panel) {
+		mask &= ~(BIT(DSI_FIFO_OVERFLOW) | BIT(DSI_FIFO_UNDERFLOW));
+		if (!mask)
+			return;
+	}
+#endif
 
 	display_for_each_ctrl(i, display) {
 		ctrl = &display->ctrl[i];
@@ -703,7 +763,11 @@ static void dsi_display_parse_te_data(struct dsi_display *display)
 			"qcom,panel-te-source", &val);
 
 	if (rc || (val  > MAX_TE_SOURCE_ID)) {
+#ifndef CONFIG_FIH
 		DSI_ERR("invalid vsync source selection\n");
+#else
+		DSI_DEBUG("vsync source selection not specified, defaulting to 0\n");
+#endif
 		val = 0;
 	}
 
@@ -2397,6 +2461,17 @@ static int dsi_display_parse_boot_display_selection(void)
 
 		boot_displays[i].name[j] = '\0';
 
+#ifdef CONFIG_FIH
+		{
+			char *bit10 = strstr(boot_displays[i].name, "_10bit");
+			if (bit10) {
+				*bit10 = '\0';
+				pr_info("dsi boot_display[%d] stripped _10bit -> '%s'\n",
+					i, boot_displays[i].name);
+			}
+		}
+#endif
+
 		boot_displays[i].boot_disp_en = true;
 	}
 
@@ -2484,8 +2559,13 @@ static int dsi_display_set_clk_src(struct dsi_display *display)
 	 */
 	m_ctrl = &display->ctrl[display->clk_master_idx];
 
+#ifdef CONFIG_FIH
+	rc = dsi_ctrl_set_clock_source(m_ctrl->ctrl,
+				&display->clock_info.src_clks);
+#else
 	rc = dsi_ctrl_set_clock_source(m_ctrl->ctrl,
 				&display->clock_info.mux_clks);
+#endif
 	if (rc) {
 		DSI_ERR("[%s] failed to set source clocks for master, rc=%d\n",
 			   display->name, rc);
@@ -2498,8 +2578,13 @@ static int dsi_display_set_clk_src(struct dsi_display *display)
 		if (!ctrl->ctrl || (ctrl == m_ctrl))
 			continue;
 
+#ifdef CONFIG_FIH
+		rc = dsi_ctrl_set_clock_source(ctrl->ctrl,
+					&display->clock_info.src_clks);
+#else
 		rc = dsi_ctrl_set_clock_source(ctrl->ctrl,
 					&display->clock_info.mux_clks);
+#endif
 		if (rc) {
 			DSI_ERR("[%s] failed to set source clocks, rc=%d\n",
 				   display->name, rc);
@@ -2916,11 +3001,13 @@ static int dsi_display_broadcast_cmd(struct dsi_display *display,
 		m_flags |= DSI_CTRL_CMD_LAST_COMMAND;
 	}
 
+#ifndef CONFIG_FIH
 	if (display->queue_cmd_waits ||
 			msg->flags & MIPI_DSI_MSG_ASYNC_OVERRIDE) {
 		flags |= DSI_CTRL_CMD_ASYNC_WAIT;
 		m_flags |= DSI_CTRL_CMD_ASYNC_WAIT;
 	}
+#endif
 
 	/*
 	 * 1. Setup commands in FIFO
@@ -3080,7 +3167,12 @@ static ssize_t dsi_host_transfer(struct mipi_dsi_host *host,
 		}
 	}
 
+#ifdef CONFIG_FIH
+	if (display->ctrl_count > 1 && !(msg->flags & MIPI_DSI_MSG_UNICAST) &&
+	    (!display->panel || !display->panel->dcs_cmd_by_left)) {
+#else
 	if (display->ctrl_count > 1 && !(msg->flags & MIPI_DSI_MSG_UNICAST)) {
+#endif
 		rc = dsi_display_broadcast_cmd(display, msg);
 		if (rc) {
 			DSI_ERR("[%s] cmd broadcast failed, rc=%d\n",
@@ -3090,11 +3182,15 @@ static ssize_t dsi_host_transfer(struct mipi_dsi_host *host,
 	} else {
 		int ctrl_idx = (msg->flags & MIPI_DSI_MSG_UNICAST) ?
 				msg->ctrl : 0;
+#ifdef CONFIG_FIH
+		u32 cmd_flags = DSI_CTRL_CMD_FETCH_MEMORY;
+#else
 		u32 cmd_flags = DSI_CTRL_CMD_FETCH_MEMORY;
 
 		if (display->queue_cmd_waits ||
 				msg->flags & MIPI_DSI_MSG_ASYNC_OVERRIDE)
 			cmd_flags |= DSI_CTRL_CMD_ASYNC_WAIT;
+#endif
 
 		rc = dsi_ctrl_cmd_transfer(display->ctrl[ctrl_idx].ctrl, msg,
 				&cmd_flags);
@@ -3257,6 +3353,36 @@ static int dsi_display_clocks_init(struct dsi_display *display)
 	num_clk = dsi_display_get_clocks_count(display, dsi_clock_name);
 
 	DSI_DEBUG("clk count=%d\n", num_clk);
+
+#ifdef CONFIG_FIH
+	if (num_clk <= 0) {
+		src->byte_clk = devm_clk_get(&display->pdev->dev, "src_byte_clk");
+		if (IS_ERR_OR_NULL(src->byte_clk)) {
+			rc = PTR_ERR(src->byte_clk);
+			src->byte_clk = NULL;
+			DSI_ERR("failed to get src_byte_clk, rc=%d\n", rc);
+			goto error;
+		}
+
+		src->pixel_clk = devm_clk_get(&display->pdev->dev, "src_pixel_clk");
+		if (IS_ERR_OR_NULL(src->pixel_clk)) {
+			rc = PTR_ERR(src->pixel_clk);
+			src->pixel_clk = NULL;
+			DSI_ERR("failed to get src_pixel_clk, rc=%d\n", rc);
+			goto error;
+		}
+
+		mux->byte_clk = devm_clk_get(&display->pdev->dev, "mux_byte_clk");
+		if (IS_ERR_OR_NULL(mux->byte_clk))
+			mux->byte_clk = src->byte_clk;
+
+		mux->pixel_clk = devm_clk_get(&display->pdev->dev, "mux_pixel_clk");
+		if (IS_ERR_OR_NULL(mux->pixel_clk))
+			mux->pixel_clk = src->pixel_clk;
+
+		num_clk = 0;
+	}
+#endif
 
 	for (i = 0; i < num_clk; i++) {
 		dsi_display_get_clock_name(display, dsi_clock_name, i,
@@ -3877,6 +4003,27 @@ static int dsi_display_parse_dt(struct dsi_display *display)
 	DSI_DEBUG("ctrl count=%d, phy count=%d\n",
 			display->ctrl_count, phy_count);
 
+#ifdef CONFIG_FIH
+	if (display->ctrl_count <= 0 || (int)phy_count <= 0) {
+		display->ctrl_count = 0;
+		phy_count = 0;
+		for (i = 0; i < MAX_DSI_CTRLS_PER_DISPLAY; i++) {
+			struct device_node *ctrl_np = of_parse_phandle(of_node, "qcom,dsi-ctrl", i);
+			if (!ctrl_np)
+				break;
+			display->ctrl[i].ctrl_of_node = ctrl_np;
+			display->ctrl_count++;
+		}
+		for (i = 0; i < MAX_DSI_CTRLS_PER_DISPLAY; i++) {
+			struct device_node *phy_np = of_parse_phandle(of_node, "qcom,dsi-phy", i);
+			if (!phy_np)
+				break;
+			display->ctrl[i].phy_of_node = phy_np;
+			phy_count++;
+		}
+	}
+#endif
+
 	if (!phy_count || !display->ctrl_count) {
 		DSI_ERR("no ctrl/phys found\n");
 		rc = -ENODEV;
@@ -3889,6 +4036,9 @@ static int dsi_display_parse_dt(struct dsi_display *display)
 		goto error;
 	}
 
+#ifdef CONFIG_FIH
+	if (!display->ctrl[0].ctrl_of_node) {
+#endif
 	display_for_each_ctrl(i, display) {
 		struct dsi_display_ctrl *ctrl = &display->ctrl[i];
 		int index;
@@ -3904,6 +4054,9 @@ static int dsi_display_parse_dt(struct dsi_display *display)
 				"qcom,dsi-phy", index);
 		of_node_put(ctrl->phy_of_node);
 	}
+#ifdef CONFIG_FIH
+	}
+#endif
 
 	/* Parse TE data */
 	dsi_display_parse_te_data(display);
@@ -5587,6 +5740,50 @@ int dsi_display_dev_probe(struct platform_device *pdev)
 		goto end;
 	}
 
+#ifdef CONFIG_FIH
+	display->name = of_get_property(pdev->dev.of_node, "label", NULL);
+	if (!display->name)
+		display->name = "unknown";
+
+	display->display_type = of_get_property(pdev->dev.of_node,
+				"qcom,display-type", NULL);
+	if (!display->display_type)
+		display->display_type = "primary";
+
+	index = strcmp(display->display_type, "secondary") ? DSI_PRIMARY : DSI_SECONDARY;
+
+	if (pdev->dev.of_node != dsi_display_get_boot_display(index)) {
+		rc = -ENODEV;
+		goto end;
+	}
+
+	pr_info("dsi_display_dev_probe: activating display '%s' (type %s)\n",
+		display->name, display->display_type);
+
+	if (index == DSI_SECONDARY)
+		secondary_active_node = pdev->dev.of_node;
+	else
+		primary_active_node = pdev->dev.of_node;
+
+	boot_disp = &boot_displays[index];
+	node = pdev->dev.of_node;
+
+	mdp_node = of_parse_phandle(node, "qcom,mdp", 0);
+	if (!mdp_node)
+		mdp_node = of_find_compatible_node(NULL, NULL, "qcom,sde-kms");
+
+	panel_node = of_parse_phandle(node, "qcom,dsi-panel", 0);
+	if (!panel_node)
+		panel_node = of_parse_phandle(node, "qcom,dsi-default-panel", 0);
+	if (!panel_node && mdp_node && boot_disp->name[0])
+		panel_node = of_find_node_by_name(mdp_node, boot_disp->name);
+
+	if (!panel_node) {
+		DSI_ERR("panel_node not found for %s\n", display->name);
+		rc = -ENODEV;
+		goto end;
+	}
+#else
 	display->display_type = of_get_property(pdev->dev.of_node,
 				"label", NULL);
 	if (!display->display_type)
@@ -5615,6 +5812,7 @@ int dsi_display_dev_probe(struct platform_device *pdev)
 		if (!panel_node)
 			DSI_WARN("default panel not found\n");
 	}
+#endif
 
 	boot_disp->node = pdev->dev.of_node;
 	boot_disp->disp = display;
@@ -7105,6 +7303,11 @@ static void dsi_display_handle_fifo_underflow(struct work_struct *work)
 		return;
 	}
 
+#ifdef CONFIG_FIH
+	DSI_DEBUG("ignore fifo underflow recovery under CONFIG_FIH\n");
+	return;
+#endif
+
 	mutex_lock(&display->display_lock);
 
 	if (!_dsi_display_validate_host_state(display)) {
@@ -7143,6 +7346,11 @@ static void dsi_display_handle_fifo_overflow(struct work_struct *work)
 		DSI_DEBUG("Invalid recovery use case\n");
 		return;
 	}
+
+#ifdef CONFIG_FIH
+	DSI_DEBUG("ignore fifo overflow recovery under CONFIG_FIH\n");
+	return;
+#endif
 
 	mutex_lock(&display->display_lock);
 
@@ -7778,10 +7986,19 @@ int dsi_display_post_kickoff(struct dsi_display *display)
 		 */
 		msleep(100);
 
+#ifdef CONFIG_FIH
+		if (display->panel->panel_mode == DSI_OP_CMD_MODE) {
+			rc = dsi_panel_set_dfps_vfp_update(display->panel, 0);
+			if (rc)
+				DSI_ERR("[%s] failed to set fps for cmd panel, rc=%d\n",
+				       display->name, rc);
+		}
+#else
 		rc = dsi_panel_set_dfps_vfp_update(display->panel, 0);
 		if (rc)
 			DSI_ERR("[%s] failed to set fps for cmd panel, rc=%d\n",
 			       display->name, rc);
+#endif
 
 		atomic_set(&display->vfp_update_pending, 0);
 		mutex_unlock(&display->display_lock);
@@ -7885,10 +8102,19 @@ int dsi_display_enable(struct dsi_display *display)
 	 */
 	if (display->is_cont_splash_enabled) {
 		if (mode->dsi_mode_flags & DSI_MODE_FLAG_DMS) {
+#ifdef CONFIG_FIH
+			if (display->panel->panel_mode == DSI_OP_CMD_MODE) {
+				rc = dsi_panel_set_dfps_vfp_update(display->panel, 0);
+				if (rc)
+					DSI_ERR("[%s] failed to set fps for cmd panel, rc=%d\n",
+						   display->name, rc);
+			}
+#else
 			rc = dsi_panel_set_dfps_vfp_update(display->panel, 0);
 			if (rc)
 				DSI_ERR("[%s] failed to set fps for cmd panel, rc=%d\n",
 					   display->name, rc);
+#endif
 			if (mode->dsi_mode_flags & DSI_MODE_FLAG_PANEL_DMS) {
 				rc = dsi_panel_switch(display->panel);
 				if (rc)
@@ -7942,12 +8168,23 @@ int dsi_display_enable(struct dsi_display *display)
 		}
 	}
 
+#ifdef CONFIG_FIH
+	if (display->panel->panel_mode == DSI_OP_CMD_MODE) {
+		rc = dsi_panel_set_dfps_vfp_update(display->panel, vfp);
+		if (rc) {
+			DSI_ERR("[%s] failed to set fps for cmd panel, rc=%d\n",
+				   display->name, rc);
+			goto error;
+		}
+	}
+#else
 	rc = dsi_panel_set_dfps_vfp_update(display->panel, vfp);
 	if (rc) {
 		DSI_ERR("[%s] failed to set fps for cmd panel, rc=%d\n",
 			   display->name, rc);
 		goto error;
 	}
+#endif
 
 	if (mode->dsi_mode_flags & DSI_MODE_FLAG_DMS) {
 		if (mode->dsi_mode_flags & DSI_MODE_FLAG_PANEL_DMS) {
@@ -8049,6 +8286,23 @@ int dsi_display_enable(struct dsi_display *display)
 		rc = -EINVAL;
 		goto error_disable_panel;
 	}
+
+#ifdef CONFIG_FIH
+	/*
+	 * Restore or set initial backlight after display enable.
+	 * In recovery mode, userspace does not set backlight, leaving it at 0.
+	 */
+	{
+		u32 bl = display->panel->bl_config.bl_level;
+
+		if (bl == 0)
+			bl = display->panel->bl_config.bl_max_level / 2;
+		rc = dsi_display_set_backlight(NULL, display, bl);
+		if (rc)
+			DSI_WARN("[%s] failed to set initial backlight %d, rc=%d\n",
+				display->name, bl, rc);
+	}
+#endif
 
 	goto error;
 

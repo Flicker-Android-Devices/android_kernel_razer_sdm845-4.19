@@ -429,11 +429,13 @@ static void sde_encoder_phys_vid_setup_timing_engine(
 
 	vid_enc->timing_params = timing_params;
 
+#ifndef CONFIG_FIH
 	if (phys_enc->cont_splash_enabled) {
 		SDE_DEBUG_VIDENC(vid_enc,
 			"skipping intf programming since cont splash is enabled\n");
 		goto exit;
 	}
+#endif
 
 	fmt = sde_get_sde_format(fmt_fourcc);
 	SDE_DEBUG_VIDENC(vid_enc, "fmt_fourcc 0x%X\n", fmt_fourcc);
@@ -459,7 +461,9 @@ static void sde_encoder_phys_vid_setup_timing_engine(
 	if (phys_enc->hw_intf->cap->type == INTF_DSI)
 		programmable_fetch_config(phys_enc, &timing_params);
 
+#ifndef CONFIG_FIH
 exit:
+#endif
 	if (phys_enc->parent_ops.get_qsync_fps)
 		phys_enc->parent_ops.get_qsync_fps(
 			phys_enc->parent, &qsync_min_fps, mode.vrefresh);
@@ -776,9 +780,14 @@ static void sde_encoder_phys_vid_enable(struct sde_encoder_phys *phys_enc)
 	if (WARN_ON(!phys_enc->hw_intf->ops.enable_timing))
 		return;
 
+#ifdef CONFIG_FIH
+	sde_encoder_helper_split_config(phys_enc,
+			phys_enc->hw_intf->idx);
+#else
 	if (!phys_enc->cont_splash_enabled)
 		sde_encoder_helper_split_config(phys_enc,
 				phys_enc->hw_intf->idx);
+#endif
 
 	sde_encoder_phys_vid_setup_timing_engine(phys_enc);
 
@@ -798,11 +807,13 @@ static void sde_encoder_phys_vid_enable(struct sde_encoder_phys *phys_enc)
 	 * skip flushing intf during cont. splash handoff since bootloader
 	 * has already enabled the hardware and is single buffered.
 	 */
+#ifndef CONFIG_FIH
 	if (phys_enc->cont_splash_enabled) {
 		SDE_DEBUG_VIDENC(vid_enc,
 		"skipping intf flush bit set as cont. splash is enabled\n");
 		goto skip_flush;
 	}
+#endif
 
 	ctl->ops.update_bitmask_intf(ctl, intf->idx, 1);
 
@@ -822,8 +833,12 @@ skip_flush:
 		atomic_read(&phys_enc->pending_retire_fence_cnt));
 
 	/* ctl_flush & timing engine enable will be triggered by framework */
+#ifdef CONFIG_FIH
+	phys_enc->enable_state = SDE_ENC_ENABLING;
+#else
 	if (phys_enc->enable_state == SDE_ENC_DISABLED)
 		phys_enc->enable_state = SDE_ENC_ENABLING;
+#endif
 }
 
 static void sde_encoder_phys_vid_destroy(struct sde_encoder_phys *phys_enc)

@@ -496,9 +496,11 @@ static int dsi_panel_power_off(struct dsi_panel *panel)
 	if (gpio_is_valid(panel->reset_config.disp_en_gpio))
 		gpio_set_value(panel->reset_config.disp_en_gpio, 0);
 
+#ifndef CONFIG_FIH
 	if (gpio_is_valid(panel->reset_config.reset_gpio) &&
 					!panel->reset_gpio_always_on)
 		gpio_set_value(panel->reset_config.reset_gpio, 0);
+#endif
 
 	if (gpio_is_valid(panel->reset_config.lcd_mode_sel_gpio))
 		gpio_set_value(panel->reset_config.lcd_mode_sel_gpio, 0);
@@ -516,10 +518,19 @@ static int dsi_panel_power_off(struct dsi_panel *panel)
 		       rc);
 	}
 
+#ifdef CONFIG_FIH
+	if (panel->power_info.refcount > 0) {
+		rc = dsi_pwr_enable_regulator(&panel->power_info, false);
+		if (rc)
+			DSI_ERR("[%s] failed to disable vregs, rc=%d\n",
+					panel->name, rc);
+	}
+#else
 	rc = dsi_pwr_enable_regulator(&panel->power_info, false);
 	if (rc)
 		DSI_ERR("[%s] failed to enable vregs, rc=%d\n",
 				panel->name, rc);
+#endif
 
 	return rc;
 }
@@ -629,12 +640,21 @@ static int dsi_panel_wled_register(struct dsi_panel *panel,
 	struct backlight_device *bd;
 
 	bd = backlight_device_get_by_type(BACKLIGHT_RAW);
+#ifdef CONFIG_FIH
+	bl->raw_bd = bd;
+	if (!bd) {
+		DSI_INFO("[%s] raw backlight not found, proceeding without kernel backlight control\n",
+			panel->name);
+		return 0;
+	}
+#else
 	if (!bd) {
 		DSI_ERR("[%s] fail raw backlight register\n", panel->name);
 		return -EPROBE_DEFER;
 	}
 
 	bl->raw_bd = bd;
+#endif
 	return 0;
 }
 
@@ -745,6 +765,10 @@ int dsi_panel_set_backlight(struct dsi_panel *panel, u32 bl_lvl)
 	DSI_DEBUG("backlight type:%d lvl:%d\n", bl->type, bl_lvl);
 	switch (bl->type) {
 	case DSI_BACKLIGHT_WLED:
+#ifdef CONFIG_FIH
+		if (!bl->raw_bd)
+			return 0;
+#endif
 		rc = backlight_device_set_brightness(bl->raw_bd, bl_lvl);
 		break;
 	case DSI_BACKLIGHT_DCS:
@@ -774,7 +798,11 @@ static u32 dsi_panel_get_brightness(struct dsi_backlight_config *bl)
 	switch (bl->type) {
 	case DSI_BACKLIGHT_WLED:
 		/* Try to query the backlight level from the backlight device */
+#ifdef CONFIG_FIH
+		if (bd && bd->ops && bd->ops->get_brightness)
+#else
 		if (bd->ops && bd->ops->get_brightness)
+#endif
 			cur_bl_level = bd->ops->get_brightness(bd);
 		break;
 	case DSI_BACKLIGHT_DCS:
@@ -1878,6 +1906,10 @@ const char *cmd_set_prop_map[DSI_CMD_SET_MAX] = {
 	"qcom,mdss-dsi-post-mode-switch-on-command",
 	"qcom,mdss-dsi-qsync-on-commands",
 	"qcom,mdss-dsi-qsync-off-commands",
+#ifdef CONFIG_FIH
+	"razer,refresh-rate-config-command",
+	"razer,input-boost-commands",
+#endif
 };
 
 const char *cmd_set_state_map[DSI_CMD_SET_MAX] = {
@@ -1904,6 +1936,10 @@ const char *cmd_set_state_map[DSI_CMD_SET_MAX] = {
 	"qcom,mdss-dsi-post-mode-switch-on-command-state",
 	"qcom,mdss-dsi-qsync-on-commands-state",
 	"qcom,mdss-dsi-qsync-off-commands-state",
+#ifdef CONFIG_FIH
+	"razer,refresh-rate-config-command-state",
+	"razer,input-boost-commands-state",
+#endif
 };
 
 static int dsi_panel_get_cmd_pkt_count(const char *data, u32 length, u32 *cnt)
@@ -2014,6 +2050,11 @@ static int dsi_panel_parse_cmd_sets_sub(struct dsi_panel_cmd_set *cmd,
 	const char *data;
 	const char *state;
 	u32 packet_count = 0;
+
+#ifdef CONFIG_FIH
+	if (type >= DSI_CMD_SET_MAX || !cmd_set_prop_map[type])
+		return -ENOTSUPP;
+#endif
 
 	data = utils->get_property(utils->data, cmd_set_prop_map[type],
 			&length);
@@ -2204,6 +2245,24 @@ static int dsi_panel_parse_misc_features(struct dsi_panel *panel)
 	panel->reset_gpio_always_on = utils->read_bool(utils->data,
 			"qcom,platform-reset-gpio-always-on");
 
+#ifdef CONFIG_FIH
+	panel->ddic_scaling_en = utils->read_bool(utils->data,
+					"razer,mdss-dsi-pan-enable-ddic-scaling");
+
+	panel->disable_sending_pps = utils->read_bool(utils->data,
+			"razer,mdss-dsi-disable-sending-pps");
+
+	panel->dcs_cmd_by_left = utils->read_bool(utils->data,
+			"qcom,dcs-cmd-by-left");
+
+	utils->read_u32(utils->data,
+			"razer,mdss-dsi-pre-switch-vfp", &panel->pre_switch_vfp);
+
+	utils->read_u32(utils->data,
+			"razer,mdss-dsi-num-idle-frames", &panel->num_idle_frames);
+	panel->cur_num_idle_frames = U32_MAX;
+#endif
+
 	return 0;
 }
 
@@ -2294,6 +2353,13 @@ static int dsi_panel_parse_gpios(struct dsi_panel *panel)
 
 	panel->reset_config.reset_gpio = utils->get_named_gpio(utils->data,
 					      reset_gpio_name, 0);
+#ifdef CONFIG_FIH
+	if (!gpio_is_valid(panel->reset_config.reset_gpio) &&
+	    panel->parent && panel->parent->of_node) {
+		panel->reset_config.reset_gpio = of_get_named_gpio(panel->parent->of_node,
+					      reset_gpio_name, 0);
+	}
+#endif
 	if (!gpio_is_valid(panel->reset_config.reset_gpio) &&
 		!panel->host_config.ext_bridge_mode) {
 		rc = panel->reset_config.reset_gpio;
@@ -2310,6 +2376,16 @@ static int dsi_panel_parse_gpios(struct dsi_panel *panel)
 		panel->reset_config.disp_en_gpio =
 				utils->get_named_gpio(utils->data,
 					"qcom,platform-en-gpio", 0);
+#ifdef CONFIG_FIH
+		if (!gpio_is_valid(panel->reset_config.disp_en_gpio) &&
+		    panel->parent && panel->parent->of_node) {
+			panel->reset_config.disp_en_gpio = of_get_named_gpio(panel->parent->of_node,
+						"qcom,5v-boost-gpio", 0);
+			if (!gpio_is_valid(panel->reset_config.disp_en_gpio))
+				panel->reset_config.disp_en_gpio = of_get_named_gpio(panel->parent->of_node,
+						"qcom,platform-en-gpio", 0);
+		}
+#endif
 		if (!gpio_is_valid(panel->reset_config.disp_en_gpio)) {
 			DSI_DEBUG("[%s] platform-en-gpio is not set, rc=%d\n",
 				 panel->name, rc);
@@ -2318,6 +2394,13 @@ static int dsi_panel_parse_gpios(struct dsi_panel *panel)
 
 	panel->reset_config.lcd_mode_sel_gpio = utils->get_named_gpio(
 		utils->data, mode_set_gpio_name, 0);
+#ifdef CONFIG_FIH
+	if (!gpio_is_valid(panel->reset_config.lcd_mode_sel_gpio) &&
+	    panel->parent && panel->parent->of_node) {
+		panel->reset_config.lcd_mode_sel_gpio = of_get_named_gpio(
+			panel->parent->of_node, mode_set_gpio_name, 0);
+	}
+#endif
 	if (!gpio_is_valid(panel->reset_config.lcd_mode_sel_gpio))
 		DSI_DEBUG("mode gpio not specified\n");
 
@@ -2325,6 +2408,12 @@ static int dsi_panel_parse_gpios(struct dsi_panel *panel)
 
 	data = utils->get_property(utils->data,
 		"qcom,mdss-dsi-mode-sel-gpio-state", NULL);
+#ifdef CONFIG_FIH
+	if (!data && panel->parent && panel->parent->of_node) {
+		data = of_get_property(panel->parent->of_node,
+			"qcom,mdss-dsi-mode-sel-gpio-state", NULL);
+	}
+#endif
 	if (data) {
 		if (!strcmp(data, "single_port"))
 			panel->reset_config.mode_sel_state =

@@ -1088,8 +1088,21 @@ static void _sde_kms_release_splash_resource(struct sde_kms *sde_kms,
 			break;
 	}
 
-	if (i >= MAX_DSI_DISPLAYS)
+	if (i >= MAX_DSI_DISPLAYS) {
+#ifdef CONFIG_FIH
+		/*
+		 * If continuous splash handoff was not linked to an encoder or failed,
+		 * ensure early mapped splash buffer regions are still freed safely
+		 * on the first active CRTC commit.
+		 */
+		for (i = 0; i < sde_kms->splash_data.num_splash_displays; i++) {
+			_sde_kms_free_splash_region(sde_kms,
+					&sde_kms->splash_data.splash_display[i]);
+		}
+		sde_kms->splash_data.num_splash_displays = 0;
+#endif
 		return;
+	}
 
 	if (splash_display->cont_splash_enabled) {
 		sde_encoder_update_caps_for_cont_splash(splash_display->encoder,
@@ -2695,6 +2708,12 @@ static int sde_kms_cont_splash_config(struct msm_kms *kms)
 
 		crtc->state->encoder_mask = (1 << drm_encoder_index(encoder));
 
+#ifdef CONFIG_FIH
+		if (list_empty(&connector->modes)) {
+			SDE_ERROR("connector has no modes for cont splash\n");
+			return -EINVAL;
+		}
+#endif
 		/* currently consider modes[0] as the preferred mode */
 		drm_mode = list_first_entry(&connector->modes,
 				struct drm_display_mode, head);

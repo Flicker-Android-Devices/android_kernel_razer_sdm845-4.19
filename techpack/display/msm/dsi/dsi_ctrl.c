@@ -339,6 +339,9 @@ static void dsi_ctrl_dma_cmd_wait_for_done(struct work_struct *work)
 		} else {
 			DSI_CTRL_ERR(dsi_ctrl,
 					"Command transfer failed\n");
+#ifdef CONFIG_FIH
+			dsi_ctrl->dma_cmd_rc = -ETIMEDOUT;
+#endif
 		}
 		dsi_ctrl_disable_status_interrupt(dsi_ctrl,
 					DSI_SINT_CMD_MODE_DMA_DONE);
@@ -1382,6 +1385,9 @@ static int dsi_message_tx(struct dsi_ctrl *dsi_ctrl,
 	u8 *buffer = NULL;
 	u32 cnt = 0;
 	u8 *cmdbuf;
+#ifdef CONFIG_FIH
+	dsi_ctrl->dma_cmd_rc = 0;
+#endif
 
 	/* Select the tx mode to transfer the command */
 	dsi_message_setup_tx_mode(dsi_ctrl, msg->tx_len, flags);
@@ -1477,6 +1483,10 @@ static int dsi_message_tx(struct dsi_ctrl *dsi_ctrl,
 
 kickoff:
 	dsi_kickoff_msg_tx(dsi_ctrl, msg, &cmd, &cmd_mem, *flags);
+#ifdef CONFIG_FIH
+	if (!rc && !(flags && (*flags & DSI_CTRL_CMD_ASYNC_WAIT)))
+		rc = dsi_ctrl->dma_cmd_rc;
+#endif
 error:
 	if (buffer)
 		devm_kfree(&dsi_ctrl->pdev->dev, buffer);
@@ -1760,6 +1770,17 @@ static int dsi_disable_ulps(struct dsi_ctrl *dsi_ctrl)
 
 static void dsi_ctrl_enable_error_interrupts(struct dsi_ctrl *dsi_ctrl)
 {
+#ifdef CONFIG_FIH
+	/*
+	 * Keep FIFO overflow/underflow interrupts masked under CONFIG_FIH
+	 * (only unmask 0x0000E0: LP_RX_TIMEOUT, HS_TX_TIMEOUT, BTA_TIMEOUT).
+	 * FIFO error interrupts trigger during line/frame transitions and clock switches,
+	 * causing soft resets and recursive interrupt storms.
+	 */
+	dsi_ctrl->hw.ops.enable_error_interrupts(&dsi_ctrl->hw, 0x0000E0);
+	return;
+#endif
+
 	if (dsi_ctrl->host_config.panel_mode == DSI_OP_VIDEO_MODE &&
 			!dsi_ctrl->host_config.u.video_engine.bllp_lp11_en &&
 			!dsi_ctrl->host_config.u.video_engine.eof_bllp_lp11_en)
@@ -2538,6 +2559,10 @@ static void dsi_ctrl_handle_error_status(struct dsi_ctrl *dsi_ctrl,
 		dsi_ctrl->hw.ops.clear_error_status(&dsi_ctrl->hw,
 					error);
 
+#ifdef CONFIG_FIH
+	error &= ~0xFF0000ULL;
+#endif
+
 	/* DTLN PHY error */
 	if (error & 0x3000E00)
 		DSI_CTRL_ERR(dsi_ctrl, "dsi PHY contention error: 0x%lx\n",
@@ -2602,6 +2627,23 @@ static void dsi_ctrl_handle_error_status(struct dsi_ctrl *dsi_ctrl,
 	if (error & 0xF)
 		DSI_CTRL_ERR(dsi_ctrl, "ack error: 0x%lx\n", error);
 
+#ifdef CONFIG_FIH
+	/*
+	 * DSI Phy can go into bad state during ESD influence or clock transitions.
+	 * This can manifest as various types of spurious error interrupts on
+	 * DSI controller. If spurious interrupts are detected, keep them disabled
+	 * and return immediately to prevent an infinite interrupt storm livelock.
+	 */
+	if (dsi_ctrl_check_for_spurious_error_interrupts(dsi_ctrl)) {
+		if (dsi_ctrl->esd_check_underway) {
+			dsi_ctrl->hw.ops.soft_reset(&dsi_ctrl->hw);
+		} else {
+			DSI_CTRL_ERR(dsi_ctrl,
+				"spurious error interrupts detected; keeping interrupts disabled\n");
+		}
+		return;
+	}
+#else
 	/*
 	 * DSI Phy can go into bad state during ESD influence. This can
 	 * manifest as various types of spurious error interrupts on
@@ -2614,6 +2656,7 @@ static void dsi_ctrl_handle_error_status(struct dsi_ctrl *dsi_ctrl,
 		dsi_ctrl->hw.ops.soft_reset(&dsi_ctrl->hw);
 		return;
 	}
+#endif
 
 	/* enable back DSI interrupts */
 	if (dsi_ctrl->hw.ops.error_intr_ctrl)
@@ -3262,6 +3305,14 @@ error:
 void dsi_ctrl_mask_overflow(struct dsi_ctrl *dsi_ctrl, bool enable)
 {
 	struct dsi_ctrl_hw_ops dsi_hw_ops;
+
+#ifdef CONFIG_FIH
+	/* Keep FIFO overflow & underflow permanently masked under CONFIG_FIH */
+	if (dsi_ctrl && dsi_ctrl->hw.ops.mask_error_intr)
+		dsi_ctrl->hw.ops.mask_error_intr(&dsi_ctrl->hw,
+				BIT(DSI_FIFO_OVERFLOW) | BIT(DSI_FIFO_UNDERFLOW), true);
+	return;
+#endif
 
 	dsi_hw_ops = dsi_ctrl->hw.ops;
 

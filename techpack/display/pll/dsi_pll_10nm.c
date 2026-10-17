@@ -676,6 +676,12 @@ static int vco_10nm_set_rate(struct clk_hw *hw, unsigned long rate,
 	rsc->vco_current_rate = rate;
 	rsc->vco_ref_clk_rate = vco->ref_clk_rate;
 	rsc->dfps_trigger = false;
+#ifdef CONFIG_FIH
+	if (!rsc->cached_cfg1)
+		rsc->cached_cfg1 = MDSS_PLL_REG_R(rsc->phy_base, PHY_CMN_CLK_CFG1);
+	if (rsc->slave && !rsc->slave->cached_cfg1)
+		rsc->slave->cached_cfg1 = MDSS_PLL_REG_R(rsc->slave->phy_base, PHY_CMN_CLK_CFG1);
+#endif
 
 	rc = mdss_pll_resource_enable(rsc, true);
 	if (rc) {

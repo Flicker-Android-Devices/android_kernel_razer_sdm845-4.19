@@ -1473,6 +1473,14 @@ void dsi_ctrl_hw_cmn_mask_error_intr(struct dsi_ctrl_hw *ctrl, u32 idx, bool en)
 
 	reg = DSI_R32(ctrl, 0x10c);
 
+#ifdef CONFIG_FIH
+	/* Never unmask FIFO overflow or underflow under CONFIG_FIH */
+	if ((idx & BIT(DSI_FIFO_OVERFLOW)) && !en)
+		en = true;
+	if ((idx & BIT(DSI_FIFO_UNDERFLOW)) && !en)
+		en = true;
+#endif
+
 	/*
 	 * Before unmasking we should clear the corresponding error status bits
 	 * that might have been set while we masked these errors. Since these
@@ -1533,7 +1541,11 @@ void dsi_ctrl_hw_cmn_error_intr_ctrl(struct dsi_ctrl_hw *ctrl, bool en)
 	if (en)
 		reg |= (BIT(24) | BIT(25));
 	else
+#ifdef CONFIG_FIH
+		reg = (reg | BIT(24)) & ~BIT(25);
+#else
 		reg &= ~BIT(25);
+#endif
 
 	DSI_W32(ctrl, 0x110, reg);
 	wmb(); /* ensure error is masked */
