@@ -30,6 +30,9 @@
 #include <drm/drm_atomic.h>
 #include <drm/drm_mode.h>
 #include <drm/drm_print.h>
+#ifdef CONFIG_FIH
+#include <drm/drm_property.h>
+#endif
 #include <drm/drm_writeback.h>
 #include <linux/sync_file.h>
 
@@ -910,6 +913,10 @@ static int drm_atomic_plane_set_property(struct drm_plane *plane,
 	} else if (property == plane->alpha_property) {
 		state->alpha = val;
 	} else if (property == plane->rotation_property) {
+#ifdef CONFIG_FIH
+		if (!(val & DRM_MODE_ROTATE_MASK))
+			val |= DRM_MODE_ROTATE_0;
+#endif
 		if (!is_power_of_2(val & DRM_MODE_ROTATE_MASK)) {
 			DRM_DEBUG_ATOMIC("[PLANE:%d:%s] bad rotation bitmask: 0x%llx\n",
 					 plane->base.id, plane->name, val);
@@ -2784,6 +2791,25 @@ retry:
 			}
 
 			prop = drm_mode_obj_find_prop_id(obj, prop_id);
+#ifdef CONFIG_FIH
+			if (!prop) {
+				struct drm_property *any_prop =
+					drm_property_find(dev, file_priv,
+							  prop_id);
+
+				if (any_prop) {
+					int p_idx;
+
+					for (p_idx = 0; p_idx < obj->properties->count; p_idx++) {
+						if (!strcmp(obj->properties->properties[p_idx]->name,
+							    any_prop->name)) {
+							prop = obj->properties->properties[p_idx];
+							break;
+						}
+					}
+				}
+			}
+#endif
 			if (!prop) {
 				drm_mode_object_put(obj);
 				ret = -ENOENT;
