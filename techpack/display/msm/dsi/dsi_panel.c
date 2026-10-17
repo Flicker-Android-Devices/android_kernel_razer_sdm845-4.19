@@ -767,6 +767,8 @@ int dsi_panel_set_backlight(struct dsi_panel *panel, u32 bl_lvl)
 	case DSI_BACKLIGHT_WLED:
 #ifdef CONFIG_FIH
 		if (!bl->raw_bd)
+			bl->raw_bd = backlight_device_get_by_type(BACKLIGHT_RAW);
+		if (!bl->raw_bd)
 			return 0;
 #endif
 		rc = backlight_device_set_brightness(bl->raw_bd, bl_lvl);
@@ -790,7 +792,13 @@ int dsi_panel_set_backlight(struct dsi_panel *panel, u32 bl_lvl)
 static u32 dsi_panel_get_brightness(struct dsi_backlight_config *bl)
 {
 	u32 cur_bl_level;
-	struct backlight_device *bd = bl->raw_bd;
+	struct backlight_device *bd;
+
+#ifdef CONFIG_FIH
+	if (!bl->raw_bd)
+		bl->raw_bd = backlight_device_get_by_type(BACKLIGHT_RAW);
+#endif
+	bd = bl->raw_bd;
 
 	/* default the brightness level to 50% */
 	cur_bl_level = bl->bl_max_level >> 1;
@@ -2722,7 +2730,11 @@ int dsi_dsc_populate_static_param(struct msm_display_dsc_info *dsc)
 		break;
 	}
 
+#ifdef CONFIG_FIH
+	dsc->det_thresh_flatness = 7 + 2 * (bpc - 8);
+#else
 	dsc->det_thresh_flatness = 2 << (bpc - 8);
+#endif
 
 	groups_per_line = DIV_ROUND_UP(dsc->slice_width, 3);
 

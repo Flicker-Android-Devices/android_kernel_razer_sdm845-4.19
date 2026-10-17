@@ -50,7 +50,11 @@
 		};
 
 		qcom,leds@d800 {
-			status = "disabled";
+			status = "okay";
+			qcom,fs-current-limit = <20000>;
+			qcom,switching-freq = <1600>;
+			qcom,string-cfg = <15>;
+			qcom,en-cabc;
 		};
 	};
 };
@@ -349,4 +353,17 @@
 			qcom,mdss-dsi-panel-height = <2560>;
 		};
 	};
+};
+
+&labibb {
+	status = "ok";
+	qcom,qpnp-labibb-mode = "lcd";
+};
+
+&pmi8998_wled {
+	status = "okay";
+	qcom,fs-current-limit = <20000>;
+	qcom,switching-freq = <1600>;
+	qcom,string-cfg = <15>;
+	qcom,en-cabc;
 };

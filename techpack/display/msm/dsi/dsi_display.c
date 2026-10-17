@@ -5272,30 +5272,15 @@ clk_manager_update:
 int dsi_display_splash_res_cleanup(struct  dsi_display *display)
 {
 	int rc = 0;
-#ifdef CONFIG_FIH
-	struct dsi_display_mode *mode;
-#endif
 
 	if (!display->is_cont_splash_enabled)
 		return 0;
 
-#ifdef CONFIG_FIH
-	mode = display->panel->cur_mode;
-
-	if (!(mode->dsi_mode_flags & DSI_MODE_FLAG_DMS)) {
-		rc = dsi_display_clk_ctrl(display->dsi_clk_handle,
-				DSI_ALL_CLKS, DSI_CLK_OFF);
-		if (rc)
-			DSI_ERR("[%s] failed to disable DSI link clocks, rc=%d\n",
-				   display->name, rc);
-	}
-#else
 	rc = dsi_display_clk_ctrl(display->dsi_clk_handle,
 			DSI_ALL_CLKS, DSI_CLK_OFF);
 	if (rc)
 		DSI_ERR("[%s] failed to disable DSI link clocks, rc=%d\n",
 		       display->name, rc);
-#endif
 
 	pm_runtime_put_sync(display->drm_dev->dev);
 
@@ -8545,6 +8530,11 @@ int dsi_display_unprepare(struct dsi_display *display)
 		DSI_ERR("[%s] failed to disable Link clocks, rc=%d\n",
 		       display->name, rc);
 
+#ifdef CONFIG_FIH
+	/* Free up DSI ERROR event callback before ctrl deinit and clock disable */
+	dsi_display_unregister_error_handler(display);
+#endif
+
 	rc = dsi_display_ctrl_deinit(display);
 	if (rc)
 		DSI_ERR("[%s] failed to deinit controller, rc=%d\n",
@@ -8575,8 +8565,10 @@ int dsi_display_unprepare(struct dsi_display *display)
 
 	mutex_unlock(&display->display_lock);
 
+#ifndef CONFIG_FIH
 	/* Free up DSI ERROR event callback */
 	dsi_display_unregister_error_handler(display);
+#endif
 
 	SDE_EVT32(SDE_EVTLOG_FUNC_EXIT);
 	return rc;
