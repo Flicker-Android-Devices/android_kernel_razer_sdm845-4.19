@@ -6168,6 +6168,7 @@ static void hdd_init_completion(struct hdd_adapter *adapter)
 	init_completion(&adapter->lfr_fw_status.disable_lfr_event);
 }
 
+#ifndef CONFIG_FIH
 static void hdd_reset_locally_admin_bit(struct hdd_context *hdd_ctx,
 					tSirMacAddr mac_addr)
 {
@@ -6197,6 +6198,7 @@ static void hdd_reset_locally_admin_bit(struct hdd_context *hdd_ctx,
 	hdd_debug("locally administered bit reset in sta mode: "
 		 QDF_MAC_ADDR_FMT, QDF_MAC_ADDR_REF(mac_addr));
 }
+#endif
 
 static void wlan_hdd_cfg80211_scan_block_cb(struct work_struct *work)
 {
@@ -6284,6 +6286,7 @@ struct hdd_adapter *hdd_open_adapter(struct hdd_context *hdd_ctx, uint8_t sessio
 
 	switch (session_type) {
 	case QDF_STA_MODE:
+#ifndef CONFIG_FIH
 		if (!hdd_ctx->config->mac_provision) {
 			hdd_reset_locally_admin_bit(hdd_ctx, mac_addr);
 			/*
@@ -6300,6 +6303,7 @@ struct hdd_adapter *hdd_open_adapter(struct hdd_context *hdd_ctx, uint8_t sessio
 				return NULL;
 			}
 		}
+#endif
 		/* Check for max no of supported VDEVs before creating
 		 * another one.
 		 */
