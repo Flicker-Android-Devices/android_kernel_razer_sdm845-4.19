@@ -26,7 +26,11 @@ DTB_LIST := $(addsuffix .dtb,$(DTB_NAMES))
 else
 DTB_LIST := $(dtb-y)
 endif
+ifneq ($(filter y,$(CONFIG_FIH) $(CONFIG_FIH_RC2)),)
+DTB_OBJS := $(shell find $(obj)/dts/fih -name \*.dtb)
+else
 DTB_OBJS := $(shell find $(obj)/dts/ -name \*.dtb)
+endif
 
 # Add RTIC DTB to the DTB list if RTIC MPGen is enabled
 # Note, we keep this for compatibility with
