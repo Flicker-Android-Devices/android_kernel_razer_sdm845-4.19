@@ -4706,6 +4706,11 @@ static int dsi_display_dfps_update(struct dsi_display *display,
 		DSI_ERR("Invalid params\n");
 		return -EINVAL;
 	}
+
+#ifdef CONFIG_FIH
+	if (display->panel->panel_mode == DSI_OP_CMD_MODE)
+		return 0;
+#endif
 	timing = &dsi_mode->timing;
 
 	dsi_panel_get_dfps_caps(display->panel, &dfps_caps);
@@ -6801,6 +6806,10 @@ int dsi_display_get_modes(struct dsi_display *display,
 
 			dsi_display_get_dfps_timing(display, sub_mode,
 					curr_refresh_rate);
+#ifdef CONFIG_FIH
+			if (sub_mode->timing.refresh_rate == display_mode.timing.refresh_rate)
+				sub_mode->is_preferred = true;
+#endif
 		}
 		end = array_idx;
 		/*
@@ -7036,8 +7045,14 @@ int dsi_display_validate_mode_change(struct dsi_display *display,
 		/* dfps and dynamic clock with const fps use case */
 		if (dsi_display_mode_switch_dfps(cur_mode, adj_mode)) {
 			dsi_panel_get_dfps_caps(display->panel, &dfps_caps);
+#ifdef CONFIG_FIH
+			if ((dfps_caps.dfps_support ||
+				dyn_clk_caps->maintain_const_fps) &&
+			    display->panel->panel_mode == DSI_OP_VIDEO_MODE) {
+#else
 			if (dfps_caps.dfps_support ||
 				dyn_clk_caps->maintain_const_fps) {
+#endif
 				DSI_DEBUG("Mode switch is seamless variable refresh\n");
 				adj_mode->dsi_mode_flags |= DSI_MODE_FLAG_VRR;
 				SDE_EVT32(SDE_EVTLOG_FUNC_CASE1,

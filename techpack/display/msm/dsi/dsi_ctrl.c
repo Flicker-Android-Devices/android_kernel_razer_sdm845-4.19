@@ -2320,6 +2320,11 @@ int dsi_ctrl_async_timing_update(struct dsi_ctrl *dsi_ctrl,
 		return -EINVAL;
 	}
 
+#ifdef CONFIG_FIH
+	if (dsi_ctrl->host_config.panel_mode == DSI_OP_CMD_MODE)
+		return 0;
+#endif
+
 	mutex_lock(&dsi_ctrl->ctrl_lock);
 
 	rc = dsi_ctrl_check_state(dsi_ctrl, DSI_CTRL_OP_ASYNC_TIMING,
@@ -2358,6 +2363,11 @@ int dsi_ctrl_timing_db_update(struct dsi_ctrl *dsi_ctrl,
 		DSI_CTRL_ERR(dsi_ctrl, "Invalid dsi_ctrl\n");
 		return -EINVAL;
 	}
+
+#ifdef CONFIG_FIH
+	if (dsi_ctrl->host_config.panel_mode == DSI_OP_CMD_MODE)
+		return 0;
+#endif
 
 	mutex_lock(&dsi_ctrl->ctrl_lock);
 
