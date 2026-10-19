@@ -254,6 +254,7 @@
 		cell-index = <0>;
 		compatible = "qcom,eeprom";
 		reg = <0x0>;
+		/delete-property/ gpio-vana;
 		cam_vio-supply = <&front_camera_iovdd>;
 		cam_vana-supply = <&front_camera_vdd>;
 		cam_vdig-supply = <&front_camera_dvdd>;
@@ -289,6 +290,7 @@
 		cell-index = <1>;
 		compatible = "qcom,eeprom";
 		reg = <0x1>;
+		/delete-property/ gpio-vana;
 		cam_vio-supply = <&wide_camera_iovdd>;
 		cam_clk-supply = <&titan_top_gdsc>;
 		regulator-names = "cam_vio", "cam_clk";

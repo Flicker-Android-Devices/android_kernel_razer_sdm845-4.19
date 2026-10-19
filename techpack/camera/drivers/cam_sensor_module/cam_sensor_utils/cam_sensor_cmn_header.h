@@ -230,10 +230,19 @@ enum cam_sensor_i2c_cmd_type {
 };
 
 struct common_header {
+#ifdef CONFIG_ARCH_SDM845
+	uint16_t    first_word;
+	union {
+		uint8_t third_byte;
+		uint8_t fifth_byte;
+	};
+	uint8_t     cmd_type;
+#else
 	uint32_t    first_word;
 	uint8_t     fifth_byte;
 	uint8_t     cmd_type;
 	uint16_t    reserved;
+#endif
 };
 
 struct camera_vreg_t {
