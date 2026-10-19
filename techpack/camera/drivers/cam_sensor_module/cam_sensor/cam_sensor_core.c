@@ -776,6 +776,29 @@ int cam_sensor_match_id(struct cam_sensor_ctrl_t *s_ctrl)
 		chipid, slave_info->sensor_id);
 
 	if (cam_sensor_id_by_mask(s_ctrl, chipid) != slave_info->sensor_id) {
+		int retry_rc;
+
+		/*
+		 * In stock 4.9, SDM845 camera sensor probe always read sensor IDs
+		 * using CAMERA_SENSOR_I2C_TYPE_WORD. For 16-bit sensor IDs (like IMX363
+		 * with ID 0x0363), a byte read only returns the MSB 0x03, failing probe.
+		 * Fall back to reading WORD if initial read didn't match.
+		 */
+		retry_rc = camera_io_dev_read(
+			&(s_ctrl->io_master_info),
+			slave_info->sensor_id_reg_addr,
+			&chipid,
+			s_ctrl->sensor_probe_addr_type ? s_ctrl->sensor_probe_addr_type :
+				CAMERA_SENSOR_I2C_TYPE_WORD,
+			CAMERA_SENSOR_I2C_TYPE_WORD);
+		if (!retry_rc && cam_sensor_id_by_mask(s_ctrl, chipid) == slave_info->sensor_id) {
+			CAM_INFO(CAM_SENSOR, "retry WORD read succeeded: id: 0x%x", chipid);
+			s_ctrl->sensor_probe_data_type = CAMERA_SENSOR_I2C_TYPE_WORD;
+			rc = 0;
+		}
+	}
+
+	if (cam_sensor_id_by_mask(s_ctrl, chipid) != slave_info->sensor_id) {
 		CAM_WARN(CAM_SENSOR, "read id: 0x%x expected id 0x%x:",
 				chipid, slave_info->sensor_id);
 		return -ENODEV;
