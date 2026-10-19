@@ -29,6 +29,9 @@ export $(shell sed 's/=.*//' $(srctree)/techpack/audio/config/sdm660auto.conf)
 endif
 ifeq ($(CONFIG_ARCH_SDM845), y)
 include $(srctree)/techpack/audio/config/sdm845auto.conf
+ifneq ($(filter y,$(CONFIG_FIH) $(CONFIG_FIH_RC2)),)
+export $(shell sed 's/=.*//' $(srctree)/techpack/audio/config/sdm845auto.conf)
+endif
 endif
 
 # Use USERINCLUDE when you must reference the UAPI directories only.
