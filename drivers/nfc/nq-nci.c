@@ -1367,9 +1367,21 @@ err_nfcc_reset_failed:
 		nqx_dev->nqx_info.info.fw_minor);
 
 	switch (nqx_dev->nqx_info.info.chip_type) {
+	case NFCC_NQ_210:
+		dev_dbg(&client->dev,
+		"%s: ## NFCC == NQ210 ##\n", __func__);
+		break;
+	case NFCC_NQ_220:
+		dev_dbg(&client->dev,
+		"%s: ## NFCC == NQ220 ##\n", __func__);
+		break;
 	case NFCC_NQ_310:
 		dev_dbg(&client->dev,
 		"%s: ## NFCC == NQ310 ##\n", __func__);
+		break;
+	case NFCC_NQ_310_B0:
+		dev_dbg(&client->dev,
+		"%s: ## NFCC == NQ310 B0##\n", __func__);
 		break;
 	case NFCC_NQ_330:
 		dev_dbg(&client->dev,
