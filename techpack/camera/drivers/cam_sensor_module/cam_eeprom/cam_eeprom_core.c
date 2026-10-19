@@ -394,8 +394,15 @@ static int32_t cam_eeprom_get_dev_handle(struct cam_eeprom_ctrl_t *e_ctrl,
 	struct cam_control              *cmd = (struct cam_control *)arg;
 
 	if (e_ctrl->bridge_intf.device_hdl != -1) {
-		CAM_ERR(CAM_EEPROM, "Device is already acquired");
-		return -EFAULT;
+		CAM_WARN(CAM_EEPROM,
+			"Device is already acquired (%d), cleaning up stale handle",
+			e_ctrl->bridge_intf.device_hdl);
+		cam_destroy_device_hdl(e_ctrl->bridge_intf.device_hdl);
+		e_ctrl->bridge_intf.device_hdl = -1;
+		e_ctrl->bridge_intf.link_hdl = -1;
+		e_ctrl->bridge_intf.session_hdl = -1;
+		cam_eeprom_power_down(e_ctrl);
+		e_ctrl->cam_eeprom_state = CAM_EEPROM_INIT;
 	}
 	if (copy_from_user(&eeprom_acq_dev,
 		u64_to_user_ptr(cmd->handle),

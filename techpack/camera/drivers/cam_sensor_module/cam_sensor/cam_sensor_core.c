@@ -930,17 +930,23 @@ int32_t cam_sensor_driver_cmd(struct cam_sensor_ctrl_t *s_ctrl,
 		struct cam_sensor_acquire_dev sensor_acq_dev;
 		struct cam_create_dev_hdl bridge_params;
 
+		if (s_ctrl->bridge_intf.device_hdl != -1) {
+			CAM_WARN(CAM_SENSOR,
+				"Device is already acquired (%d), cleaning up stale handle",
+				s_ctrl->bridge_intf.device_hdl);
+			cam_destroy_device_hdl(s_ctrl->bridge_intf.device_hdl);
+			s_ctrl->bridge_intf.device_hdl = -1;
+			s_ctrl->bridge_intf.link_hdl = -1;
+			s_ctrl->bridge_intf.session_hdl = -1;
+			cam_sensor_power_down(s_ctrl);
+			s_ctrl->sensor_state = CAM_SENSOR_INIT;
+		}
+
 		if ((s_ctrl->is_probe_succeed == 0) ||
 			(s_ctrl->sensor_state != CAM_SENSOR_INIT)) {
 			CAM_WARN(CAM_SENSOR,
-				"Not in right state to aquire %d， probe %d",
+				"Not in right state to aquire %d, probe %d",
 				s_ctrl->sensor_state, s_ctrl->is_probe_succeed);
-			rc = -EINVAL;
-			goto release_mutex;
-		}
-
-		if (s_ctrl->bridge_intf.device_hdl != -1) {
-			CAM_ERR(CAM_SENSOR, "Device is already acquired");
 			rc = -EINVAL;
 			goto release_mutex;
 		}

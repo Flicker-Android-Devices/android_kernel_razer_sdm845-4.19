@@ -956,9 +956,15 @@ int32_t cam_actuator_driver_cmd(struct cam_actuator_ctrl_t *a_ctrl,
 		struct cam_create_dev_hdl bridge_params;
 
 		if (a_ctrl->bridge_intf.device_hdl != -1) {
-			CAM_ERR(CAM_ACTUATOR, "Device is already acquired");
-			rc = -EINVAL;
-			goto release_mutex;
+			CAM_WARN(CAM_ACTUATOR,
+				"Device is already acquired (%d), cleaning up stale handle",
+				a_ctrl->bridge_intf.device_hdl);
+			cam_destroy_device_hdl(a_ctrl->bridge_intf.device_hdl);
+			a_ctrl->bridge_intf.device_hdl = -1;
+			a_ctrl->bridge_intf.link_hdl = -1;
+			a_ctrl->bridge_intf.session_hdl = -1;
+			cam_actuator_power_down(a_ctrl);
+			a_ctrl->cam_act_state = CAM_ACTUATOR_INIT;
 		}
 		rc = copy_from_user(&actuator_acq_dev,
 			u64_to_user_ptr(cmd->handle),

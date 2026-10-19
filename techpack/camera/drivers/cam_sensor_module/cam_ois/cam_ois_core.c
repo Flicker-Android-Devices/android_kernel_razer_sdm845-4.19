@@ -96,6 +96,8 @@ free_power_settings:
 }
 
 
+static int cam_ois_power_down(struct cam_ois_ctrl_t *o_ctrl);
+
 /**
  * cam_ois_get_dev_handle - get device handle
  * @o_ctrl:     ctrl structure
@@ -111,8 +113,15 @@ static int cam_ois_get_dev_handle(struct cam_ois_ctrl_t *o_ctrl,
 	struct cam_control              *cmd = (struct cam_control *)arg;
 
 	if (o_ctrl->bridge_intf.device_hdl != -1) {
-		CAM_ERR(CAM_OIS, "Device is already acquired");
-		return -EFAULT;
+		CAM_WARN(CAM_OIS,
+			"Device is already acquired (%d), cleaning up stale handle",
+			o_ctrl->bridge_intf.device_hdl);
+		cam_destroy_device_hdl(o_ctrl->bridge_intf.device_hdl);
+		o_ctrl->bridge_intf.device_hdl = -1;
+		o_ctrl->bridge_intf.link_hdl = -1;
+		o_ctrl->bridge_intf.session_hdl = -1;
+		cam_ois_power_down(o_ctrl);
+		o_ctrl->cam_ois_state = CAM_OIS_INIT;
 	}
 	if (copy_from_user(&ois_acq_dev, u64_to_user_ptr(cmd->handle),
 		sizeof(ois_acq_dev)))

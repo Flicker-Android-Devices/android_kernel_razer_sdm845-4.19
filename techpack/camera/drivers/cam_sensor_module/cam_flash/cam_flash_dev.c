@@ -36,16 +36,21 @@ static int32_t cam_flash_driver_cmd(struct cam_flash_ctrl *fctrl,
 
 		CAM_DBG(CAM_FLASH, "CAM_ACQUIRE_DEV");
 
+		if (fctrl->bridge_intf.device_hdl != -1) {
+			CAM_WARN(CAM_FLASH,
+				"Device is already acquired (%d), cleaning up stale handle",
+				fctrl->bridge_intf.device_hdl);
+			cam_destroy_device_hdl(fctrl->bridge_intf.device_hdl);
+			fctrl->bridge_intf.device_hdl = -1;
+			fctrl->bridge_intf.link_hdl = -1;
+			fctrl->bridge_intf.session_hdl = -1;
+			fctrl->flash_state = CAM_FLASH_STATE_INIT;
+		}
+
 		if (fctrl->flash_state != CAM_FLASH_STATE_INIT) {
 			CAM_ERR(CAM_FLASH,
 				"Cannot apply Acquire dev: Prev state: %d",
 				fctrl->flash_state);
-			rc = -EINVAL;
-			goto release_mutex;
-		}
-
-		if (fctrl->bridge_intf.device_hdl != -1) {
-			CAM_ERR(CAM_FLASH, "Device is already acquired");
 			rc = -EINVAL;
 			goto release_mutex;
 		}

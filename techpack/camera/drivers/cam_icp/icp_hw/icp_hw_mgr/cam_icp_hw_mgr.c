@@ -1697,10 +1697,17 @@ static int cam_icp_mgr_ipe_bps_resume(struct cam_icp_hw_mgr *hw_mgr,
 	}
 
 	CAM_DBG(CAM_PERF, "core_info %X", core_info_mask);
+#if defined(CONFIG_ARCH_SDM845)
+	if (icp_hw_mgr.ipe_bps_pc_flag)
+		rc = hfi_enable_ipe_bps_pc(true, core_info_mask);
+	else
+		rc = hfi_enable_ipe_bps_pc(false, 0);
+#else
 	if (icp_hw_mgr.ipe_bps_pc_flag)
 		rc = hfi_enable_ipe_bps_pc(true, core_info_mask);
 	else
 		rc = hfi_enable_ipe_bps_pc(false, core_info_mask);
+#endif
 end:
 	return rc;
 }
@@ -4411,6 +4418,10 @@ static int cam_icp_process_stream_settings(
 	struct hfi_cmd_ipe_bps_map  *map_cmd;
 	struct hfi_cmd_ipebps_async *async_direct;
 
+#if defined(CONFIG_ARCH_SDM845)
+	return 0;
+#endif
+
 	map_cmd_size =
 		sizeof(struct hfi_cmd_ipe_bps_map) +
 		((cmd_mem_regions->num_regions - 1) *
@@ -5642,7 +5653,9 @@ static int cam_icp_mgr_acquire_hw(void *hw_mgr_priv, void *acquire_hw_args)
 	struct cam_icp_hw_ctx_data *ctx_data = NULL;
 	struct cam_hw_acquire_args *args = acquire_hw_args;
 	struct cam_icp_acquire_dev_info *icp_dev_acquire_info;
+#if !defined(CONFIG_ARCH_SDM845)
 	struct cam_cmd_mem_regions cmd_mem_region;
+#endif
 
 	if ((!hw_mgr_priv) || (!acquire_hw_args)) {
 		CAM_ERR(CAM_ICP, "Invalid params: %pK %pK", hw_mgr_priv,
@@ -5736,6 +5749,7 @@ static int cam_icp_mgr_acquire_hw(void *hw_mgr_priv, void *acquire_hw_args)
 		"created stream handle for dev_type %u",
 		dev_type);
 
+#if !defined(CONFIG_ARCH_SDM845)
 	cmd_mem_region.num_regions = 1;
 	cmd_mem_region.map_info_array[0].mem_handle =
 		icp_dev_acquire_info->io_config_cmd_handle;
@@ -5751,6 +5765,7 @@ static int cam_icp_mgr_acquire_hw(void *hw_mgr_priv, void *acquire_hw_args)
 			"sending config io mapping failed rc %d", rc);
 		goto send_map_info_failed;
 	}
+#endif
 
 	rc = cam_icp_mgr_send_config_io(ctx_data, io_buf_addr);
 	if (rc) {
@@ -5760,6 +5775,7 @@ static int cam_icp_mgr_acquire_hw(void *hw_mgr_priv, void *acquire_hw_args)
 		goto ioconfig_failed;
 	}
 
+#if !defined(CONFIG_ARCH_SDM845)
 	rc = cam_icp_process_stream_settings(ctx_data,
 		&cmd_mem_region, false);
 	if (rc) {
@@ -5767,6 +5783,7 @@ static int cam_icp_mgr_acquire_hw(void *hw_mgr_priv, void *acquire_hw_args)
 			"sending config io unmapping failed %d", rc);
 		goto send_map_info_failed;
 	}
+#endif
 
 	ctx_data->context_priv = args->context_data;
 	args->ctxt_to_hw_map = ctx_data;
@@ -5809,9 +5826,11 @@ copy_to_user_failed:
 	kfree(ctx_data->hfi_frame_process.bitmap);
 	ctx_data->hfi_frame_process.bitmap = NULL;
 ioconfig_failed:
+#if !defined(CONFIG_ARCH_SDM845)
 	cam_icp_process_stream_settings(ctx_data,
 		&cmd_mem_region, false);
 send_map_info_failed:
+#endif
 	cam_icp_mgr_destroy_handle(ctx_data);
 create_handle_failed:
 send_ping_failed:
