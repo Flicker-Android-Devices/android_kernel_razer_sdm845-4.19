@@ -1263,7 +1263,7 @@ static int cam_vfe_bus_start_wm(
 		cam_io_w_mb(rsrc_data->stride, (common_data->mem_base +
 			rsrc_data->hw_regs->stride));
 
-	bus_irq_reg_mask[CAM_VFE_BUS_IRQ_REG1] = (1 << rsrc_data->index);
+	bus_irq_reg_mask[CAM_VFE_BUS_IRQ_REG1] |= (1 << rsrc_data->index);
 
 	/* enable ubwc if needed*/
 	if (rsrc_data->en_ubwc) {
@@ -3217,7 +3217,7 @@ static int cam_vfe_bus_update_wm(void *priv, void *cmd_args,
 					"No UBWC register to configure.");
 				return -EINVAL;
 			}
-			if (wm_data->ubwc_updated) {
+			if (wm_data->ubwc_updated || !wm_data->init_cfg_done) {
 				wm_data->ubwc_updated = false;
 				cam_vfe_bus_update_ubwc_regs(
 					wm_data, reg_val_pair, i, &j);

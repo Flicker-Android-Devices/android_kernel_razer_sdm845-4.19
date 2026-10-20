@@ -128,12 +128,10 @@ static int cam_vfe_camif_err_irq_top_half(
 			camif_node->hw_intf->hw_idx,
 			th_payload->evt_status_arr[0],
 			th_payload->evt_status_arr[1]);
-		CAM_ERR(CAM_ISP, "Stopping further IRQ processing from vfe=%d",
+		CAM_DBG(CAM_ISP, "Disabling error IRQ handle for vfe=%d",
 			camif_node->hw_intf->hw_idx);
 		cam_irq_controller_disable_irq(camif_priv->vfe_irq_controller,
 			camif_priv->irq_err_handle);
-		cam_irq_controller_clear_and_mask(evt_id,
-			camif_priv->vfe_irq_controller);
 		error_flag = true;
 	}
 
@@ -484,7 +482,8 @@ static int cam_vfe_camif_resource_start(
 		}
 	}
 
-	if (!rsrc_data->irq_err_handle) {
+	if ((soc_private->cpas_version > CAM_CPAS_TITAN_170_V120) &&
+		!rsrc_data->irq_err_handle) {
 		rsrc_data->irq_err_handle = cam_irq_controller_subscribe_irq(
 			rsrc_data->vfe_irq_controller,
 			CAM_IRQ_PRIORITY_0,
@@ -867,7 +866,8 @@ static int cam_vfe_camif_handle_irq_bottom_half(void *handler_priv,
 			"current monotonic time stamp seconds %lld:%lld",
 			ts.tv_sec, ts.tv_nsec/1000);
 
-		if (camif_priv->event_cb)
+		if ((camif_priv->camif_debug & CAMIF_DEBUG_ENABLE_REG_DUMP) &&
+			camif_priv->event_cb)
 			camif_priv->event_cb(camif_priv->priv,
 				CAM_ISP_HW_EVENT_ERROR, (void *)&evt_info);
 
@@ -910,7 +910,8 @@ static int cam_vfe_camif_handle_irq_bottom_half(void *handler_priv,
 			camif_priv->eof_ts.tv_usec);
 		ktime_get_boottime_ts64(&ts);
 
-		if (camif_priv->event_cb)
+		if ((camif_priv->camif_debug & CAMIF_DEBUG_ENABLE_REG_DUMP) &&
+			camif_priv->event_cb)
 			camif_priv->event_cb(camif_priv->priv,
 				CAM_ISP_HW_EVENT_ERROR, (void *)&evt_info);
 
