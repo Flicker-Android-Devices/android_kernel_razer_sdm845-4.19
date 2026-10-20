@@ -1143,6 +1143,40 @@ int32_t cam_actuator_driver_cmd(struct cam_actuator_ctrl_t *a_ctrl,
 		}
 	}
 		break;
+	case CAM_FLUSH_REQ: {
+		struct cam_flush_dev_cmd flush_cmd;
+		int32_t i;
+		struct i2c_settings_array *i2c_set = NULL;
+
+		if (copy_from_user(&flush_cmd, u64_to_user_ptr(cmd->handle),
+			sizeof(flush_cmd))) {
+			rc = -EFAULT;
+			goto release_mutex;
+		}
+
+		CAM_DBG(CAM_ACTUATOR, "Flush dev type: %u req_id: %lld",
+			flush_cmd.flush_type, flush_cmd.req_id);
+
+		if (a_ctrl->i2c_data.per_frame) {
+			if (flush_cmd.flush_type == CAM_REQ_MGR_FLUSH_TYPE_ALL)
+				a_ctrl->last_flush_req = flush_cmd.req_id;
+
+			for (i = 0; i < MAX_PER_FRAME_ARRAY; i++) {
+				i2c_set = &(a_ctrl->i2c_data.per_frame[i]);
+				if ((flush_cmd.flush_type ==
+					CAM_REQ_MGR_FLUSH_TYPE_CANCEL_REQ) &&
+					(i2c_set->request_id != flush_cmd.req_id))
+					continue;
+				if (i2c_set->is_settings_valid == 1) {
+					rc = delete_request(i2c_set);
+					if (flush_cmd.flush_type ==
+						CAM_REQ_MGR_FLUSH_TYPE_CANCEL_REQ)
+						break;
+				}
+			}
+		}
+		break;
+	}
 	default:
 		CAM_ERR(CAM_ACTUATOR, "Invalid Opcode %d", cmd->op_code);
 	}

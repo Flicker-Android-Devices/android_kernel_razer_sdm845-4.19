@@ -1073,6 +1073,10 @@ int32_t cam_sensor_driver_cmd(struct cam_sensor_ctrl_t *s_ctrl,
 			goto release_mutex;
 		}
 
+		CAM_INFO(CAM_SENSOR,
+			"CAM_START_DEV: streamon_valid=%d req_id=%lld",
+			s_ctrl->i2c_data.streamon_settings.is_settings_valid,
+			s_ctrl->i2c_data.streamon_settings.request_id);
 		if (s_ctrl->i2c_data.streamon_settings.is_settings_valid &&
 			(s_ctrl->i2c_data.streamon_settings.request_id == 0)) {
 			rc = cam_sensor_apply_settings(s_ctrl, 0,
@@ -1208,6 +1212,19 @@ int32_t cam_sensor_driver_cmd(struct cam_sensor_ctrl_t *s_ctrl,
 			s_ctrl->sensordata->slave_info.sensor_slave_addr);
 	}
 		break;
+	case CAM_FLUSH_REQ: {
+		struct cam_flush_dev_cmd flush_cmd;
+
+		if (copy_from_user(&flush_cmd, u64_to_user_ptr(cmd->handle),
+			sizeof(flush_cmd))) {
+			rc = -EFAULT;
+			goto release_mutex;
+		}
+
+		CAM_DBG(CAM_SENSOR, "Flush dev type: %u req_id: %lld",
+			flush_cmd.flush_type, flush_cmd.req_id);
+		break;
+	}
 	default:
 		CAM_ERR(CAM_SENSOR, "Invalid Opcode: %d", cmd->op_code);
 		rc = -EINVAL;

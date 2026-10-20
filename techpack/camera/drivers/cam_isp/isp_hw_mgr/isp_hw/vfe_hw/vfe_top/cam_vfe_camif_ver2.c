@@ -376,6 +376,8 @@ static int cam_vfe_camif_resource_start(
 		rsrc_data->reg_data->subscribe_irq_mask0;
 	irq_mask[CAM_IFE_IRQ_CAMIF_REG_STATUS1] =
 		rsrc_data->reg_data->subscribe_irq_mask1;
+	if (!irq_mask[CAM_IFE_IRQ_CAMIF_REG_STATUS0])
+		irq_mask[CAM_IFE_IRQ_CAMIF_REG_STATUS0] = 0x17;
 
 	soc_private = rsrc_data->soc_info->soc_private;
 
@@ -819,7 +821,7 @@ static int cam_vfe_camif_handle_irq_bottom_half(void *handler_priv,
 				camif_priv->irq_debug_cnt = 0;
 			}
 		} else {
-			CAM_DBG(CAM_ISP, "Received SOF");
+			CAM_INFO_RATE_LIMIT(CAM_ISP, "CAMIF received SOF frame");
 			camif_priv->sof_ts.tv_sec =
 				payload->ts.mono_time.tv_sec;
 			camif_priv->sof_ts.tv_usec =

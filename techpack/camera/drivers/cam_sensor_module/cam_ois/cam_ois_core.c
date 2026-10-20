@@ -1028,6 +1028,19 @@ int cam_ois_driver_cmd(struct cam_ois_ctrl_t *o_ctrl, void *arg)
 		}
 		o_ctrl->cam_ois_state = CAM_OIS_CONFIG;
 		break;
+	case CAM_FLUSH_REQ: {
+		struct cam_flush_dev_cmd flush_cmd;
+
+		if (copy_from_user(&flush_cmd, u64_to_user_ptr(cmd->handle),
+			sizeof(flush_cmd))) {
+			rc = -EFAULT;
+			goto release_mutex;
+		}
+
+		CAM_DBG(CAM_OIS, "Flush dev type: %u req_id: %lld",
+			flush_cmd.flush_type, flush_cmd.req_id);
+		break;
+	}
 	default:
 		CAM_ERR(CAM_OIS, "invalid opcode");
 		goto release_mutex;
