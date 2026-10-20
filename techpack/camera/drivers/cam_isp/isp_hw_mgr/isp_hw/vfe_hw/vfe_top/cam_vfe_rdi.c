@@ -275,10 +275,15 @@ static int cam_vfe_rdi_resource_start(
 	}
 
 	rsrc_data = (struct cam_vfe_mux_rdi_data  *)rdi_res->res_priv;
-	err_irq_mask[CAM_IFE_IRQ_CAMIF_REG_STATUS0] =
-		rsrc_data->rdi_common_reg_data->error_irq_mask0;
-	err_irq_mask[CAM_IFE_IRQ_CAMIF_REG_STATUS1] =
-		rsrc_data->rdi_common_reg_data->error_irq_mask1;
+	if (rsrc_data->rdi_common_reg_data) {
+		err_irq_mask[CAM_IFE_IRQ_CAMIF_REG_STATUS0] =
+			rsrc_data->rdi_common_reg_data->error_irq_mask0;
+		err_irq_mask[CAM_IFE_IRQ_CAMIF_REG_STATUS1] =
+			rsrc_data->rdi_common_reg_data->error_irq_mask1;
+	} else {
+		err_irq_mask[CAM_IFE_IRQ_CAMIF_REG_STATUS0] = 0;
+		err_irq_mask[CAM_IFE_IRQ_CAMIF_REG_STATUS1] = 0x3C;
+	}
 
 	rdi_res->res_state = CAM_ISP_RESOURCE_STATE_STREAMING;
 
