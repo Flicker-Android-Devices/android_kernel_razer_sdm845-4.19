@@ -620,9 +620,9 @@ static ssize_t state_store(struct kobject *kobj, struct kobj_attribute *attr,
 		if (state == PM_SUSPEND_MEM)
 			state = mem_sleep_current;
 
-		ts_entry = ktime_get();
+		ts_entry = ktime_get_boottime();
 		error = pm_suspend(state);
-		ts_exit = ktime_get();
+		ts_exit = ktime_get_boottime();
 
 		/* Only needed for successful suspend */
 		if (!error) {
