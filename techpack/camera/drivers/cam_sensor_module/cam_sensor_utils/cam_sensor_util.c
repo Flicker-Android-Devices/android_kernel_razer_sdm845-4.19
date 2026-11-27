@@ -472,7 +472,11 @@ int cam_sensor_i2c_command_parser(
 				goto end;
 			}
 			cmm_hdr = (struct common_header *)cmd_buf;
+#ifdef CONFIG_FIH_RC2
+			generic_op_code = cmm_hdr->op_code;
+#else
 			generic_op_code = cmm_hdr->fifth_byte;
+#endif
 			switch (cmm_hdr->cmd_type) {
 			case CAMERA_SENSOR_CMD_TYPE_I2C_RNDM_WR: {
 				uint32_t cmd_length_in_bytes   = 0;
