@@ -752,6 +752,17 @@ static int wled_auto_calibrate(struct wled *wled)
 		goto failed_calib;
 	}
 
+#ifdef CONFIG_FIH
+	if (is_wled4(wled)) {
+		rc = wled_sync_toggle(wled);
+		if (rc < 0) {
+			pr_err("Failed to sync brightness for calibration rc=%d\n",
+				rc);
+			goto failed_calib;
+		}
+	}
+#endif
+
 	/* Disable CABC if it is enabled */
 	rc = wled->cabc_config(wled, false);
 	if (rc < 0)
@@ -897,6 +908,17 @@ static int wled_auto_calibrate(struct wled *wled)
 			rc);
 		goto failed_calib;
 	}
+
+#ifdef CONFIG_FIH
+	if (is_wled4(wled)) {
+		rc = wled_sync_toggle(wled);
+		if (rc < 0) {
+			pr_err("Failed to sync brightness after calibration rc=%d\n",
+				rc);
+			goto failed_calib;
+		}
+	}
+#endif
 
 	rc = regmap_update_bits(wled->regmap,
 			wled->ctrl_addr + WLED_CTRL_MOD_ENABLE,
