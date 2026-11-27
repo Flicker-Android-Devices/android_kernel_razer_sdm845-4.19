@@ -15,6 +15,7 @@
 #include <linux/spinlock.h>
 #include <linux/of_gpio.h>
 #include <linux/of_device.h>
+#include <linux/platform_device.h>
 #include <linux/uaccess.h>
 #include "nq-nci.h"
 #include <linux/clk.h>
@@ -72,6 +73,9 @@ struct nqx_dev {
 	bool			cold_reset_rsp_pending;
 	bool			is_vreg_enabled;
 	bool			is_ese_session_active;
+#ifdef CONFIG_FIH_RC2
+	bool			ftm_sysfs_registered;
+#endif
 	uint8_t			cold_reset_status;
 	spinlock_t		irq_enabled_lock;
 	unsigned int		count_irq;
@@ -107,28 +111,38 @@ static struct notifier_block nfcc_notifier = {
 unsigned int	disable_ctrl;
 
 
-#ifdef FIH_FTM_CUSTOMIZED
-static ssize_t pn547_irq(struct device *dev, struct device_attribute *attr, char *buf)
+#ifdef CONFIG_FIH_RC2
+static ssize_t nfc_irq_show(struct device *dev, struct device_attribute *attr,
+			    char *buf)
 {
-	struct i2c_client *client = to_i2c_client(dev);
-	struct nqx_dev *nqx_dev = i2c_get_clientdata(client);
-	int irq_status = 0;
+	struct nqx_dev *nqx_dev = i2c_get_clientdata(to_i2c_client(dev));
 
-	irq_status = gpio_get_value(nqx_dev->irq_gpio);
-	printk("%s : irq_gpio = %d\n", __func__, irq_status);
-	return sprintf(buf, "%d\n", irq_status);
+	return scnprintf(buf, PAGE_SIZE, "%d\n",
+			 gpio_get_value_cansleep(nqx_dev->irq_gpio));
 }
+static DEVICE_ATTR_RO(nfc_irq);
 
-static DEVICE_ATTR(nfc_irq, 0644, pn547_irq, NULL);
+static void nqx_add_ftm_sysfs(struct i2c_client *client, struct nqx_dev *nqx_dev)
+{
+	int rc;
 
-static struct attribute *pn547_attributes[] = {
-	&dev_attr_nfc_irq.attr,
-	NULL
-};
+	rc = device_create_file(&client->dev, &dev_attr_nfc_irq);
+	if (rc) {
+		dev_warn(&client->dev, "failed to create FTM IRQ attribute: %d\n",
+			 rc);
+		return;
+	}
 
-static struct attribute_group pn547_attribute_group = {
-	.attrs = pn547_attributes
-};
+	rc = sysfs_create_link(&platform_bus.kobj, &client->dev.kobj,
+			       "pn547_attr");
+	if (rc) {
+		device_remove_file(&client->dev, &dev_attr_nfc_irq);
+		dev_warn(&client->dev, "failed to create FTM NFC link: %d\n", rc);
+		return;
+	}
+
+	nqx_dev->ftm_sysfs_registered = true;
+}
 #endif
 
 static void nqx_init_stat(struct nqx_dev *nqx_dev)
@@ -1724,20 +1738,6 @@ static int nqx_probe(struct i2c_client *client,
 	nqx_dev->clkreq_gpio = platform_data->clkreq_gpio;
 	nqx_dev->pdata = platform_data;
 
-#ifdef FIH_FTM_CUSTOMIZED
-	r = sysfs_create_group(&client->dev.kobj, &pn547_attribute_group);
-	if (r) {
-		pr_err("%s : sysfs registration failed, error %d\n", __func__, r);
-		goto err_create_link;
-	}
-
-	r = sysfs_create_link(client->dev.kobj.parent->parent->parent->parent, &client->dev.kobj, "pn547_attr");
-	if (r) {
-		pr_err("%s : sysfs create link failed, error %d\n", __func__, r);
-		goto err_create_link;
-	}
-#endif
-
 	/* init mutex and queues */
 	init_waitqueue_head(&nqx_dev->read_wq);
 	init_waitqueue_head(&nqx_dev->cold_reset_read_wq);
@@ -1841,6 +1841,9 @@ static int nqx_probe(struct i2c_client *client,
 	nqx_dev->cold_reset_rsp_pending = false;
 	nqx_dev->nfc_enabled = false;
 	nqx_dev->is_ese_session_active = false;
+#ifdef CONFIG_FIH_RC2
+	nqx_add_ftm_sysfs(client, nqx_dev);
+#endif
 
 	dev_err(&client->dev,
 	"%s: probing NFCC NQxxx exited successfully\n",
@@ -1868,10 +1871,6 @@ err_class_create:
 	unregister_chrdev_region(nqx_dev->devno, DEV_COUNT);
 err_char_dev_register:
 	mutex_destroy(&nqx_dev->read_mutex);
-#ifdef FIH_FTM_CUSTOMIZED
-err_create_link:
-	sysfs_remove_group(&client->dev.kobj, &pn547_attribute_group);
-#endif
 err_clkreq_gpio:
 	gpio_free(platform_data->clkreq_gpio);
 err_ese_gpio:
@@ -1911,6 +1910,13 @@ static int nqx_remove(struct i2c_client *client)
 		goto err;
 	}
 
+#ifdef CONFIG_FIH_RC2
+	if (nqx_dev->ftm_sysfs_registered) {
+		sysfs_remove_link(&platform_bus.kobj, "pn547_attr");
+		device_remove_file(&client->dev, &dev_attr_nfc_irq);
+	}
+#endif
+
 	gpio_set_value(nqx_dev->en_gpio, 0);
 	// HW dependent delay before LDO goes into LPM mode
 	usleep_range(10000, 10100);
@@ -1938,9 +1944,6 @@ static int nqx_remove(struct i2c_client *client)
 		devm_kfree(&client->dev, nqx_dev->pdata);
 
 	kfree(nqx_dev);
-#ifdef FIH_FTM_CUSTOMIZED
-	sysfs_remove_group(&client->dev.kobj, &pn547_attribute_group);
-#endif
 err:
 	return ret;
 }
