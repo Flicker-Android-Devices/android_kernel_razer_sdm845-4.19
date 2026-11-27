@@ -1696,6 +1696,11 @@ static int cam_icp_mgr_ipe_bps_resume(struct cam_icp_hw_mgr *hw_mgr,
 			core_info_mask = ICP_PWR_CLP_IPE0;
 	}
 
+#ifdef CONFIG_FIH_RC2
+	/* The legacy firmware gets a core mask only for power collapse. */
+	if (!icp_hw_mgr.ipe_bps_pc_flag)
+		core_info_mask = 0;
+#endif
 	CAM_DBG(CAM_PERF, "core_info %X", core_info_mask);
 	if (icp_hw_mgr.ipe_bps_pc_flag)
 		rc = hfi_enable_ipe_bps_pc(true, core_info_mask);
@@ -4411,6 +4416,11 @@ static int cam_icp_process_stream_settings(
 	struct hfi_cmd_ipe_bps_map  *map_cmd;
 	struct hfi_cmd_ipebps_async *async_direct;
 
+#ifdef CONFIG_FIH_RC2
+	/* Razer 3225 firmware uses the existing SMMU IOVA directly. */
+	return 0;
+
+#endif
 	map_cmd_size =
 		sizeof(struct hfi_cmd_ipe_bps_map) +
 		((cmd_mem_regions->num_regions - 1) *

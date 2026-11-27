@@ -3138,6 +3138,25 @@ end:
 	return rc;
 }
 
+#ifdef CONFIG_FIH_RC2
+static void
+cam_vfe_bus_set_rc2_ubwc_cfg(struct cam_vfe_bus_ver2_wm_resource_data *wm_data,
+			     const struct cam_plane_cfg *plane)
+{
+	/* The stock HAL carries UBWC configuration in each output plane. */
+	wm_data->packer_cfg = plane->packer_config;
+	if (!wm_data->is_dual) {
+		wm_data->tile_cfg = plane->tile_config;
+		wm_data->h_init = plane->h_init;
+	}
+	wm_data->v_init = plane->v_init;
+	wm_data->ubwc_meta_stride = plane->meta_stride;
+	wm_data->ubwc_mode_cfg_0 = plane->mode_config;
+	wm_data->ubwc_meta_offset = plane->meta_offset;
+	wm_data->ubwc_updated = true;
+}
+
+#endif
 static int cam_vfe_bus_update_wm(void *priv, void *cmd_args,
 	uint32_t arg_size)
 {
@@ -3217,6 +3236,11 @@ static int cam_vfe_bus_update_wm(void *priv, void *cmd_args,
 					"No UBWC register to configure.");
 				return -EINVAL;
 			}
+#ifdef CONFIG_FIH_RC2
+			if (io_cfg->planes[i].meta_stride)
+				cam_vfe_bus_set_rc2_ubwc_cfg(wm_data,
+							     &io_cfg->planes[i]);
+#endif
 			if (wm_data->ubwc_updated) {
 				wm_data->ubwc_updated = false;
 				cam_vfe_bus_update_ubwc_regs(

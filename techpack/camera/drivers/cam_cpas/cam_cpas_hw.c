@@ -272,12 +272,124 @@ static int cam_cpas_util_axi_cleanup(struct cam_cpas *cpas_core,
 	return 0;
 }
 
+#ifdef CONFIG_FIH_RC2
+static int cam_cpas_parse_legacy_axi_ports(struct cam_cpas *cpas_core,
+					   struct cam_hw_soc_info *soc_info)
+{
+	struct cam_cpas_private_soc *soc_private = soc_info->soc_private;
+	struct device_node *of_node = soc_info->pdev->dev.of_node;
+	struct device_node *port_list, *port, *mnoc, *camnoc;
+	struct cam_cpas_tree_node *node;
+	struct cam_cpas_client *client;
+	const char *name;
+	int rc, i, idx;
+
+	BUILD_BUG_ON(CAM_CPAS_MAX_CLIENTS + CAM_CPAS_MAX_AXI_PORTS >
+		CAM_CPAS_MAX_TREE_NODES);
+
+	port_list = of_get_child_by_name(of_node, "qcom,axi-port-list");
+	if (!port_list)
+		return -EINVAL;
+
+	for_each_available_child_of_node(port_list, port) {
+		idx = cpas_core->num_axi_ports;
+		if (idx == CAM_CPAS_MAX_AXI_PORTS) {
+			rc = -EINVAL;
+			goto put_port;
+		}
+
+		rc = of_property_read_string(port, "qcom,axi-port-name", &name);
+		if (rc)
+			goto put_port;
+
+		node = kzalloc(sizeof(*node), GFP_KERNEL);
+		if (!node) {
+			rc = -ENOMEM;
+			goto put_port;
+		}
+
+		mnoc = of_get_child_by_name(port, "qcom,axi-port-mnoc");
+		camnoc = of_get_child_by_name(port, "qcom,axi-port-camnoc");
+		if (!mnoc || !camnoc) {
+			of_node_put(mnoc);
+			of_node_put(camnoc);
+			kfree(node);
+			rc = -EINVAL;
+			goto put_port;
+		}
+
+		node->node_name = name;
+		node->axi_port_idx = idx;
+		node->camnoc_axi_port_idx = idx;
+		node->merge_type = CAM_CPAS_TRAFFIC_MERGE_SUM;
+		soc_private->tree_node[idx] = node;
+		cpas_core->axi_port[idx].axi_port_name = name;
+		cpas_core->axi_port[idx].axi_port_node = mnoc;
+		cpas_core->axi_port[idx].ib_bw_voting_needed = true;
+		cpas_core->camnoc_axi_port[idx].axi_port_name = name;
+		cpas_core->camnoc_axi_port[idx].axi_port_node = camnoc;
+		cpas_core->num_axi_ports++;
+		cpas_core->num_camnoc_axi_ports++;
+	}
+	of_node_put(port_list);
+
+	/* Each legacy client aggregates all of its traffic onto one port. */
+	for (i = 0; i < cpas_core->num_clients; i++) {
+		rc = of_property_read_string_index(of_node,
+						   "client-axi-port-names",
+						   i, &name);
+		if (rc)
+			return rc;
+
+		for (idx = 0; idx < cpas_core->num_axi_ports; idx++)
+			if (!strcmp(cpas_core->axi_port[idx].axi_port_name, name))
+				break;
+		if (idx == cpas_core->num_axi_ports)
+			return -EINVAL;
+
+		node = kzalloc(sizeof(*node), GFP_KERNEL);
+		if (!node)
+			return -ENOMEM;
+
+		node->node_name = soc_private->client_name[i];
+		node->path_trans_type = CAM_AXI_TRANSACTION_WRITE;
+		node->parent_node = soc_private->tree_node[idx];
+		soc_private->tree_node[cpas_core->num_axi_ports + i] = node;
+		client = cpas_core->cpas_client[i];
+		client->axi_port = &cpas_core->axi_port[idx];
+		client->tree_node_valid = true;
+		client->tree_node[0][CAM_AXI_TRANSACTION_WRITE] = node;
+	}
+
+	CAM_INFO(CAM_CPAS, "Loaded %d legacy AXI ports for %d clients",
+		 cpas_core->num_axi_ports, cpas_core->num_clients);
+	return 0;
+
+put_port:
+	of_node_put(port);
+	of_node_put(port_list);
+	return rc;
+}
+
+#endif
 static int cam_cpas_util_axi_setup(struct cam_cpas *cpas_core,
 	struct cam_hw_soc_info *soc_info)
 {
 	int i = 0, rc = 0;
 	struct device_node *axi_port_mnoc_node = NULL;
 	struct device_node *axi_port_camnoc_node = NULL;
+#ifdef CONFIG_FIH_RC2
+	struct cam_cpas_private_soc *soc_private = soc_info->soc_private;
+
+	if (!soc_private->camera_bus_node) {
+		rc = cam_cpas_parse_legacy_axi_ports(cpas_core, soc_info);
+		if (rc) {
+			CAM_ERR(CAM_CPAS, "Failed to parse legacy AXI ports: %d",
+				rc);
+			return rc;
+		}
+	}
+#endif
 
 	if (cpas_core->num_axi_ports > CAM_CPAS_MAX_AXI_PORTS) {
 		CAM_ERR(CAM_CPAS, "Invalid num_axi_ports: %d",
@@ -290,7 +402,11 @@ static int cam_cpas_util_axi_setup(struct cam_cpas *cpas_core,
 		rc = cam_cpas_util_register_bus_client(soc_info,
 			axi_port_mnoc_node, &cpas_core->axi_port[i].bus_client);
 		if (rc)
+#ifdef CONFIG_FIH_RC2
+			return rc;
+#else
 			goto bus_register_fail;
+#endif
 	}
 	for (i = 0; i < cpas_core->num_camnoc_axi_ports; i++) {
 		axi_port_camnoc_node =
@@ -299,13 +415,19 @@ static int cam_cpas_util_axi_setup(struct cam_cpas *cpas_core,
 			axi_port_camnoc_node,
 			&cpas_core->camnoc_axi_port[i].bus_client);
 		if (rc)
+#ifdef CONFIG_FIH_RC2
+			return rc;
+#else
 			goto bus_register_fail;
+#endif
 	}
 
 	return 0;
+#ifndef CONFIG_FIH_RC2
 bus_register_fail:
 	of_node_put(cpas_core->axi_port[i].axi_port_node);
 	return rc;
+#endif
 }
 
 static int cam_cpas_util_vote_default_ahb_axi(struct cam_hw_info *cpas_hw,
@@ -558,6 +680,25 @@ static int cam_cpas_axi_consolidate_path_votes(
 	uint32_t path_data_type;
 	struct cam_axi_per_path_bw_vote *axi_path;
 
+#ifdef CONFIG_FIH_RC2
+	if (cpas_client->axi_port) {
+		axi_path = &con_axi_vote->axi_path[0];
+		*axi_path = (struct cam_axi_per_path_bw_vote) {
+			.transac_type = CAM_AXI_TRANSACTION_WRITE,
+		};
+		for (i = 0; i < axi_vote->num_paths; i++) {
+			axi_path->camnoc_bw += axi_vote->axi_path[i].camnoc_bw;
+			axi_path->mnoc_ab_bw += axi_vote->axi_path[i].mnoc_ab_bw;
+			axi_path->mnoc_ib_bw += axi_vote->axi_path[i].mnoc_ib_bw;
+		}
+		if (!axi_path->mnoc_ib_bw)
+			axi_path->mnoc_ib_bw = axi_path->mnoc_ab_bw ?:
+				axi_path->camnoc_bw;
+		con_axi_vote->num_paths = 1;
+		return 0;
+	}
+
+#endif
 	con_axi_vote->num_paths = 0;
 
 	for (i = 0; i < axi_vote->num_paths; i++) {
@@ -976,6 +1117,9 @@ static int cam_cpas_util_apply_default_axi_vote(
 	struct cam_hw_info *cpas_hw, bool enable)
 {
 	struct cam_cpas *cpas_core = (struct cam_cpas *) cpas_hw->core_info;
+#ifdef CONFIG_FIH_RC2
+	struct cam_cpas_private_soc *soc_private = cpas_hw->soc_info.soc_private;
+#endif
 	struct cam_cpas_axi_port *axi_port = NULL;
 	uint64_t mnoc_ab_bw = 0, mnoc_ib_bw = 0;
 	uint64_t camnoc_ab_bw = 0, camnoc_ib_bw = 0;
@@ -1008,6 +1152,11 @@ static int cam_cpas_util_apply_default_axi_vote(
 	}
 
 	for (i = 0; i < cpas_core->num_camnoc_axi_ports; i++) {
+#ifdef CONFIG_FIH_RC2
+		if (!soc_private->camera_bus_node &&
+		    cpas_core->camnoc_axi_port[i].camnoc_bw)
+			continue;
+#endif
 		if (!cpas_core->camnoc_axi_port[i].ab_bw ||
 			!cpas_core->camnoc_axi_port[i].ib_bw)
 			axi_port = &cpas_core->camnoc_axi_port[i];
@@ -2124,7 +2273,11 @@ int cam_cpas_hw_probe(struct platform_device *pdev,
 	rc = cam_cpas_util_axi_setup(cpas_core, &cpas_hw->soc_info);
 	if (rc) {
 		CAM_ERR(CAM_CPAS, "failed in axi setup, rc=%d", rc);
+#ifdef CONFIG_FIH_RC2
+		goto axi_cleanup;
+#else
 		goto ahb_cleanup;
+#endif
 	}
 
 	/* Need to vote first before enabling clocks */
@@ -2177,7 +2330,9 @@ remove_default_vote:
 	cam_cpas_util_vote_default_ahb_axi(cpas_hw, false);
 axi_cleanup:
 	cam_cpas_util_axi_cleanup(cpas_core, &cpas_hw->soc_info);
+#ifndef CONFIG_FIH_RC2
 ahb_cleanup:
+#endif
 	cam_cpas_util_unregister_bus_client(&cpas_core->ahb_bus_client);
 client_cleanup:
 	cam_cpas_util_client_cleanup(cpas_hw);

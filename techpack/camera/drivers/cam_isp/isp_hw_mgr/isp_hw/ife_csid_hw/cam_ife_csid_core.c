@@ -2537,6 +2537,9 @@ static int cam_ife_csid_init_config_rdi_path(
 	uint32_t path_format = 0, plain_fmt = 0, val = 0, id;
 	uint32_t format_measure_addr, camera_hw_version;
 	uint32_t packing_fmt = 0, in_bpp = 0;
+#ifdef CONFIG_FIH_RC2
+	bool crop_enable, rpp;
+#endif
 
 	path_data = (struct cam_ife_csid_path_cfg *) res->res_priv;
 	csid_reg = csid_hw->csid_info->csid_reg;
@@ -2549,12 +2552,37 @@ static int cam_ife_csid_init_config_rdi_path(
 		return -EINVAL;
 	}
 
+#ifdef CONFIG_FIH_RC2
+	rc = cam_cpas_get_cpas_hw_version(&camera_hw_version);
+	if (rc) {
+		CAM_ERR(CAM_ISP, "Failed to get HW version rc:%d", rc);
+		camera_hw_version = 0;
+	}
+	CAM_DBG(CAM_ISP, "HW version: %x", camera_hw_version);
+
+	crop_enable = path_data->crop_enable;
+	rpp = crop_enable || path_data->drop_enable;
+	/* Titan 170 v1.1 cannot repack RAW after cropping. */
+	if (camera_hw_version == CAM_CPAS_TITAN_170_V110)
+		rpp = false;
+
+#endif
 	rc = cam_ife_csid_get_format_rdi(path_data->in_format,
 		path_data->out_format, &path_format, &plain_fmt, &packing_fmt,
+#ifdef CONFIG_FIH_RC2
+		rpp, &in_bpp);
+#else
 		path_data->crop_enable || path_data->drop_enable, &in_bpp);
+#endif
 	if (rc)
 		return rc;
 
+#ifdef CONFIG_FIH_RC2
+	/* The legacy driver leaves RDI cropping off in payload-only mode. */
+	if (camera_hw_version == CAM_CPAS_TITAN_170_V110 && path_format == 0xf)
+		crop_enable = false;
+
+#endif
 	/*
 	 * RDI path config and enable the time stamp capture
 	 * Enable the measurement blocks
@@ -2564,12 +2592,20 @@ static int cam_ife_csid_init_config_rdi_path(
 		(path_data->cid << csid_reg->cmn_reg->dt_id_shift_val) |
 		(path_format << csid_reg->cmn_reg->fmt_shift_val) |
 		(plain_fmt << csid_reg->cmn_reg->plain_fmt_shit_val) |
+#ifdef CONFIG_FIH_RC2
+		(crop_enable <<
+			csid_reg->cmn_reg->crop_h_en_shift_val) |
+		(crop_enable <<
+		csid_reg->cmn_reg->crop_v_en_shift_val) |
+#else
 		(path_data->crop_enable  <<
 			csid_reg->cmn_reg->crop_h_en_shift_val) |
 		(path_data->crop_enable  <<
 		csid_reg->cmn_reg->crop_v_en_shift_val) |
+#endif
 		(1 << 2) | 3;
 
+#ifndef CONFIG_FIH_RC2
 	rc = cam_cpas_get_cpas_hw_version(&camera_hw_version);
 	if (rc) {
 		CAM_ERR(CAM_ISP, "Failed to get HW version rc:%d", rc);
@@ -2577,6 +2613,7 @@ static int cam_ife_csid_init_config_rdi_path(
 	}
 	CAM_DBG(CAM_ISP, "HW version: %x", camera_hw_version);
 
+#endif
 	if (camera_hw_version == CAM_CPAS_TITAN_480_V100 ||
 		camera_hw_version == CAM_CPAS_TITAN_175_V130 ||
 		camera_hw_version == CAM_CPAS_TITAN_170_V200) {
@@ -2603,7 +2640,11 @@ static int cam_ife_csid_init_config_rdi_path(
 	cam_io_w_mb(CSID_TIMESTAMP_STB_POST_IRQ, soc_info->reg_map[0].mem_base +
 			csid_reg->rdi_reg[id]->csid_rdi_cfg1_addr);
 
+#ifdef CONFIG_FIH_RC2
+	if (crop_enable) {
+#else
 	if (path_data->crop_enable) {
+#endif
 		val = (((path_data->end_pixel & 0xFFFF) <<
 			csid_reg->cmn_reg->crop_shift) |
 			(path_data->start_pixel & 0xFFFF));

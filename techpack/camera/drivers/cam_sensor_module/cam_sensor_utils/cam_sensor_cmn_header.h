@@ -230,10 +230,16 @@ enum cam_sensor_i2c_cmd_type {
 };
 
 struct common_header {
+#ifdef CONFIG_FIH_RC2
+	u16 first_word;
+	u8 op_code;
+	u8 cmd_type;
+#else
 	uint32_t    first_word;
 	uint8_t     fifth_byte;
 	uint8_t     cmd_type;
 	uint16_t    reserved;
+#endif
 };
 
 struct camera_vreg_t {

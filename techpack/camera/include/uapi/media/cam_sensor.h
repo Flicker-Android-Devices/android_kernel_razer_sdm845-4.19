@@ -99,10 +99,16 @@ struct cam_ois_query_cap_t {
  * @cmd_type        :    Explains type of command
  */
 struct cam_cmd_i2c_info {
+#if defined(__KERNEL__) && defined(CONFIG_FIH_RC2)
+	uint16_t    slave_addr;
+	uint8_t     i2c_freq_mode;
+	uint8_t     cmd_type;
+#else
 	uint32_t    slave_addr;
 	uint8_t     i2c_freq_mode;
 	uint8_t     cmd_type;
 	uint16_t    reserved;
+#endif
 } __attribute__((packed));
 
 /**
@@ -132,7 +138,11 @@ struct cam_ois_opcode {
  * @opcode                :    opcode
  */
 struct cam_cmd_ois_info {
+#if defined(__KERNEL__) && defined(CONFIG_FIH_RC2)
+	uint16_t              slave_addr;
+#else
 	uint32_t              slave_addr;
+#endif
 	uint8_t               i2c_freq_mode;
 	uint8_t               cmd_type;
 	uint8_t               ois_fw_flag;
@@ -192,10 +202,16 @@ struct cam_power_settings {
  * @power_settings  :    Contains power setting info
  */
 struct cam_cmd_power {
+#if defined(__KERNEL__) && defined(CONFIG_FIH_RC2)
+	uint16_t                    count;
+	uint8_t                     reserved;
+	uint8_t                     cmd_type;
+#else
 	uint32_t                    count;
 	uint8_t                     reserved;
 	uint8_t                     cmd_type;
 	uint16_t                    more_reserved;
+#endif
 	struct cam_power_settings   power_settings[1];
 } __attribute__((packed));
 
@@ -210,11 +226,20 @@ struct cam_cmd_power {
  * @ reserved
  */
 struct i2c_rdwr_header {
+#if defined(__KERNEL__) && defined(CONFIG_FIH_RC2)
+	uint16_t    count;
+	uint8_t     op_code;
+	uint8_t     cmd_type;
+	uint8_t     data_type;
+	uint8_t     addr_type;
+	uint16_t    reserved;
+#else
 	uint32_t    count;
 	uint8_t     op_code;
 	uint8_t     cmd_type;
 	uint8_t     data_type;
 	uint8_t     addr_type;
+#endif
 } __attribute__((packed));
 
 /**
@@ -300,10 +325,17 @@ struct cam_cmd_i2c_continuous_rd {
 struct cam_cmd_conditional_wait {
 	uint8_t     data_type;
 	uint8_t     addr_type;
+#if defined(__KERNEL__) && defined(CONFIG_FIH_RC2)
+	uint8_t     op_code;
+	uint8_t     cmd_type;
+	uint16_t    timeout;
+	uint16_t    reserved;
+#else
 	uint16_t    reserved;
 	uint8_t     op_code;
 	uint8_t     cmd_type;
 	uint16_t    timeout;
+#endif
 	uint32_t    reg_addr;
 	uint32_t    reg_data;
 	uint32_t    data_mask;
@@ -317,10 +349,14 @@ struct cam_cmd_conditional_wait {
  */
 struct cam_cmd_unconditional_wait {
 	int16_t     delay;
+#if !defined(__KERNEL__) || !defined(CONFIG_FIH_RC2)
 	int16_t     reserved;
+#endif
 	uint8_t     op_code;
 	uint8_t     cmd_type;
+#if !defined(__KERNEL__) || !defined(CONFIG_FIH_RC2)
 	uint16_t    reserved1;
+#endif
 } __attribute__((packed));
 
 /**
@@ -346,8 +382,10 @@ struct cam_csiphy_info {
 	uint8_t     secure_mode;
 	uint64_t    settle_time;
 	uint64_t    data_rate;
+#if !defined(__KERNEL__) || !defined(CONFIG_FIH_RC2)
 	uint32_t    mipi_flags;
 	uint32_t    reserved;
+#endif
 } __attribute__((packed));
 
 /**
@@ -404,10 +442,16 @@ struct cam_sensor_streamon_dev {
  * @cmd_type    :    command buffer type
  */
 struct cam_flash_init {
+#if defined(__KERNEL__) && defined(CONFIG_FIH_RC2)
+	uint8_t     flash_type;
+	uint16_t    reserved;
+	uint8_t     cmd_type;
+#else
 	uint32_t    flash_type;
 	uint8_t     reserved;
 	uint8_t     cmd_type;
 	uint16_t    reserved1;
+#endif
 } __attribute__((packed));
 
 /**
@@ -425,10 +469,18 @@ struct cam_flash_init {
  *
  */
 struct cam_flash_set_rer {
+#if defined(__KERNEL__) && defined(CONFIG_FIH_RC2)
+	uint16_t    count;
+	uint8_t     opcode;
+	uint8_t     cmd_type;
+	uint16_t    num_iteration;
+	uint16_t    reserved;
+#else
 	uint32_t    count;
 	uint8_t     opcode;
 	uint8_t     cmd_type;
 	uint16_t    num_iteration;
+#endif
 	uint32_t    led_on_delay_ms;
 	uint32_t    led_off_delay_ms;
 	uint32_t    led_current_ma[CAM_FLASH_MAX_LED_TRIGGERS];
@@ -447,10 +499,16 @@ struct cam_flash_set_rer {
  *
  */
 struct cam_flash_set_on_off {
+#if defined(__KERNEL__) && defined(CONFIG_FIH_RC2)
+	uint16_t    count;
+	uint8_t     opcode;
+	uint8_t     cmd_type;
+#else
 	uint32_t    count;
 	uint8_t     opcode;
 	uint8_t     cmd_type;
 	uint16_t    reserved;
+#endif
 	uint32_t    led_current_ma[CAM_FLASH_MAX_LED_TRIGGERS];
 } __attribute__((packed));
 

@@ -196,8 +196,10 @@ struct cam_req_mgr_sched_request {
 	int32_t link_hdl;
 	int32_t bubble_enable;
 	int32_t sync_mode;
+#if !defined(__KERNEL__) || !defined(CONFIG_FIH_RC2)
 	int32_t additional_timeout;
 	int32_t reserved;
+#endif
 	int64_t req_id;
 };
 
@@ -243,7 +245,9 @@ struct cam_req_mgr_link_control {
 	int32_t session_hdl;
 	int32_t num_links;
 	int32_t reserved;
+#if !defined(__KERNEL__) || !defined(CONFIG_FIH_RC2)
 	int32_t init_timeout[MAX_LINKS_PER_SESSION];
+#endif
 	int32_t link_hdls[MAX_LINKS_PER_SESSION];
 };
 
