@@ -43,9 +43,9 @@
 #include <linux/version.h>
 #include <linux/pm_qos.h>
 
-#ifdef CONFIG_FB
+#if defined(CONFIG_FB) || defined(DSX_SDM845_DRM_NOTIFIER)
+#define USE_MSM_DRM_NOTIFIER
 #include <linux/notifier.h>
-#include <linux/fb.h>
 #endif
 #ifdef CONFIG_HAS_EARLYSUSPEND
 #include <linux/earlysuspend.h>
@@ -322,6 +322,7 @@ struct synaptics_rmi4_device_info
  * @f11_wakeup_gesture: flag to indicate support for wakeup gestures in F$11
  * @f12_wakeup_gesture: flag to indicate support for wakeup gestures in F$12
  * @enable_wakeup_gesture: flag to indicate usage of wakeup gestures
+ * @wakeup_gesture_armed: flag to indicate gesture mode and IRQ wake are active
  * @wedge_sensor: flag to indicate use of wedge sensor
  * @report_pressure: flag to indicate reporting of pressure data
  * @stylus_enable: flag to indicate reporting of stylus data
@@ -333,8 +334,7 @@ struct synaptics_rmi4_device_info
  * @report_touch: pointer to touch reporting function
  */
 
-#ifdef CONFIG_FB
-#define FB_RESUME_WORK_QUEUE
+#ifdef USE_MSM_DRM_NOTIFIER
 #define SUSPEND_WORK_DELAY_MS   100 /*ms */
 #define RESUME_WORK_DELAY_MS    100 /*ms */
 // alex.naidis@paranoidandroid.co Advanced scheduling and wakeup tuning - start
@@ -360,17 +360,14 @@ struct synaptics_rmi4_data
     struct mutex rmi4_irq_enable_mutex;
     struct delayed_work rb_work;
     struct workqueue_struct *rb_workqueue;
-#ifdef CONFIG_FB
+#ifdef USE_MSM_DRM_NOTIFIER
     struct notifier_block dsi_panel_notif;
     struct work_struct reset_work;
     struct workqueue_struct *reset_workqueue;
 
-#ifdef FB_RESUME_WORK_QUEUE
     struct wakeup_source *ws;
     struct delayed_work pm_work;
     struct workqueue_struct *pm_workqueue;
-#endif
-
 #endif
 #ifdef CONFIG_HAS_EARLYSUSPEND
     struct early_suspend early_suspend;
@@ -414,6 +411,7 @@ struct synaptics_rmi4_data
     bool f11_wakeup_gesture;
     bool f12_wakeup_gesture;
     bool enable_wakeup_gesture;
+	bool wakeup_gesture_armed;
     bool wedge_sensor;
     bool report_pressure;
     bool stylus_enable;

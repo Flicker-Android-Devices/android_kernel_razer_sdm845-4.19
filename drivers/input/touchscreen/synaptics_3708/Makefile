@@ -4,6 +4,12 @@
 
 # Each configuration option enables a list of files.
 
+# The SDM845 display techpack provides DRM blank events without fbdev.
+TECHPACK ?= y
+ifeq ($(TECHPACK)$(CONFIG_ARCH_SDM845)$(CONFIG_DRM),yyy)
+ccflags-y += -DDSX_SDM845_DRM_NOTIFIER
+endif
+
 obj-$(CONFIG_TOUCHSCREEN_SYNAPTICS_3708_I2C) += synaptics_dsx_i2c.o
 obj-$(CONFIG_TOUCHSCREEN_SYNAPTICS_3708_SPI) += synaptics_dsx_spi.o
 obj-$(CONFIG_TOUCHSCREEN_SYNAPTICS_3708_RMI_HID_I2C) += synaptics_dsx_rmi_hid_i2c.o

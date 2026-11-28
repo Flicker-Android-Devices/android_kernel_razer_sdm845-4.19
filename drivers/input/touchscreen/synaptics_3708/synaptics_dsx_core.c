@@ -40,6 +40,7 @@
 #include <linux/input.h>
 #include <linux/gpio.h>
 #include <linux/platform_device.h>
+#include <linux/pm_wakeup.h>
 #include <linux/regulator/consumer.h>
 #include <linux/input/synaptics_3708.h>
 #include "synaptics_dsx_core.h"
@@ -158,13 +159,13 @@ static int synaptics_rmi4_resume_reset_device(struct synaptics_rmi4_data *rmi4_d
 #endif
 
 
-#ifdef CONFIG_FB
+#ifdef USE_MSM_DRM_NOTIFIER
 static int synaptics_rmi4_dsi_panel_notifier_cb(struct notifier_block *self,
         unsigned long event, void *data);
 #endif
 
 #ifdef CONFIG_HAS_EARLYSUSPEND
-#ifndef CONFIG_FB
+#ifndef USE_MSM_DRM_NOTIFIER
 #define USE_EARLYSUSPEND
 #endif
 #endif
@@ -175,7 +176,7 @@ static void synaptics_rmi4_early_suspend(struct early_suspend *h);
 static void synaptics_rmi4_late_resume(struct early_suspend *h);
 #endif
 
-#ifdef FB_RESUME_WORK_QUEUE
+#ifdef USE_MSM_DRM_NOTIFIER
 static void synaptics_rmi4_handle_pm(struct work_struct *work);
 #endif
 static int synaptics_rmi4_suspend(struct device *dev);
@@ -987,7 +988,7 @@ static ssize_t synaptics_rmi4_suspend_store(struct device *dev,
 
     if (sscanf(buf, "%u", &input) != 1)
         return -EINVAL;
-#ifndef FB_RESUME_WORK_QUEUE
+#ifndef CONFIG_FB
     if (input == 1)
         synaptics_rmi4_suspend(dev);
     else if (input == 0)
@@ -4040,10 +4041,9 @@ exit:
     return retval;
 }
 
-static void synaptics_rmi4_power_on(void)
+static void synaptics_rmi4_power_on(struct synaptics_rmi4_data *rmi4_data)
 {
     int retval;
-    struct synaptics_rmi4_data *rmi4_data = get_rmi4_data;
     const struct synaptics_dsx_board_data *bdata =
             rmi4_data->hw_if->board_data;
 
@@ -4086,10 +4086,9 @@ static void synaptics_rmi4_power_on(void)
 }
 
 
-static void synaptics_rmi4_power_off(void)
+static void synaptics_rmi4_power_off(struct synaptics_rmi4_data *rmi4_data)
 {
     int retval;
-    struct synaptics_rmi4_data *rmi4_data = get_rmi4_data;
 
     const struct synaptics_dsx_board_data *bdata =
             rmi4_data->hw_if->board_data;
@@ -4659,23 +4658,6 @@ static int synaptics_rmi4_probe(struct platform_device *pdev)
 
     IsTouchPowerOn = true;
 
-#ifdef CONFIG_FB
-    rmi4_data->dsi_panel_notif.notifier_call = synaptics_rmi4_dsi_panel_notifier_cb;
-    retval = msm_drm_register_client(&rmi4_data->dsi_panel_notif);
-    if (retval < 0)
-    {
-        dev_err(&pdev->dev,
-                "%s: Failed to register fb notifier client\n",
-                __func__);
-    }
-#ifdef FB_RESUME_WORK_QUEUE
-    rmi4_data->ws = wakeup_source_register(NULL, "dsx_tp_ws");
-    rmi4_data->pm_workqueue= create_singlethread_workqueue("dsx_pm_workqueue");
-    INIT_DELAYED_WORK(&rmi4_data->pm_work, synaptics_rmi4_handle_pm);
-#endif
-
-#endif
-
 #ifdef USE_EARLYSUSPEND
     rmi4_data->early_suspend.level = EARLY_SUSPEND_LEVEL_BLANK_SCREEN + 1;
     rmi4_data->early_suspend.suspend = synaptics_rmi4_early_suspend;
@@ -4738,17 +4720,47 @@ static int synaptics_rmi4_probe(struct platform_device *pdev)
             goto err_sysfs;
         }
     }
+
 #ifdef USE_DATA_SERVER
     memset(&interrupt_signal, 0, sizeof(interrupt_signal));
     interrupt_signal.si_signo = SIGIO;
     interrupt_signal.si_code = SI_USER;
 #endif
 
-    rmi4_data->rb_workqueue =
-        create_singlethread_workqueue("dsx_rebuild_workqueue");
-    INIT_DELAYED_WORK(&rmi4_data->rb_work, synaptics_rmi4_rebuild_work);
-    exp_data.workqueue = create_singlethread_workqueue("dsx_exp_workqueue");
-    INIT_DELAYED_WORK(&exp_data.work, synaptics_rmi4_exp_fn_work);
+	rmi4_data->rb_workqueue = create_singlethread_workqueue("dsx_rebuild_workqueue");
+	if (!rmi4_data->rb_workqueue) {
+		retval = -ENOMEM;
+		goto err_sysfs;
+	}
+	INIT_DELAYED_WORK(&rmi4_data->rb_work, synaptics_rmi4_rebuild_work);
+	exp_data.workqueue = create_singlethread_workqueue("dsx_exp_workqueue");
+	if (!exp_data.workqueue) {
+		retval = -ENOMEM;
+		goto err_rb_workqueue;
+	}
+	INIT_DELAYED_WORK(&exp_data.work, synaptics_rmi4_exp_fn_work);
+
+#ifdef USE_MSM_DRM_NOTIFIER
+	rmi4_data->pm_workqueue = create_singlethread_workqueue("dsx_pm_workqueue");
+	if (!rmi4_data->pm_workqueue) {
+		retval = -ENOMEM;
+		goto err_exp_workqueue;
+	}
+	INIT_DELAYED_WORK(&rmi4_data->pm_work, synaptics_rmi4_handle_pm);
+	rmi4_data->ws = wakeup_source_register(NULL, "dsx_tp_ws");
+	if (IS_ENABLED(CONFIG_PM_SLEEP) && !rmi4_data->ws) {
+		retval = -ENOMEM;
+		goto err_pm_workqueue;
+	}
+
+	rmi4_data->dsi_panel_notif.notifier_call = synaptics_rmi4_dsi_panel_notifier_cb;
+	retval = msm_drm_register_client(&rmi4_data->dsi_panel_notif);
+	if (retval) {
+		dev_err(&pdev->dev, "Failed to register DRM notifier: %d\n", retval);
+		goto err_pm_wakeup_source;
+	}
+#endif
+
     exp_data.rmi4_data = rmi4_data;
     exp_data.queue_work = true;
     queue_delayed_work(exp_data.workqueue,
@@ -4768,6 +4780,17 @@ static int synaptics_rmi4_probe(struct platform_device *pdev)
 
     return retval;
 
+#ifdef USE_MSM_DRM_NOTIFIER
+err_pm_wakeup_source:
+	wakeup_source_unregister(rmi4_data->ws);
+err_pm_workqueue:
+	destroy_workqueue(rmi4_data->pm_workqueue);
+err_exp_workqueue:
+	destroy_workqueue(exp_data.workqueue);
+#endif
+err_rb_workqueue:
+	destroy_workqueue(rmi4_data->rb_workqueue);
+
 err_sysfs:
     for (attr_count--; attr_count >= 0; attr_count--)
     {
@@ -4786,16 +4809,8 @@ err_virtual_buttons:
     synaptics_rmi4_irq_enable(rmi4_data, false, false);
 
 err_enable_irq:
-#ifdef CONFIG_FB
-    msm_drm_unregister_client(&rmi4_data->dsi_panel_notif);
-#endif
-
 #ifdef USE_EARLYSUSPEND
     unregister_early_suspend(&rmi4_data->early_suspend);
-#endif
-
-#ifdef FB_RESUME_WORK_QUEUE
-    wakeup_source_unregister(rmi4_data->ws);
 #endif
 
     synaptics_rmi4_empty_fn_list(rmi4_data);
@@ -4844,6 +4859,13 @@ static int synaptics_rmi4_remove(struct platform_device *pdev)
     const struct synaptics_dsx_board_data *bdata =
             rmi4_data->hw_if->board_data;
 
+#ifdef USE_MSM_DRM_NOTIFIER
+	msm_drm_unregister_client(&rmi4_data->dsi_panel_notif);
+	cancel_delayed_work_sync(&rmi4_data->pm_work);
+	destroy_workqueue(rmi4_data->pm_workqueue);
+	wakeup_source_unregister(rmi4_data->ws);
+#endif
+
 #ifdef FB_READY_RESET
     cancel_work_sync(&rmi4_data->reset_work);
     flush_workqueue(rmi4_data->reset_workqueue);
@@ -4857,14 +4879,6 @@ static int synaptics_rmi4_remove(struct platform_device *pdev)
     cancel_delayed_work_sync(&rmi4_data->rb_work);
     flush_workqueue(rmi4_data->rb_workqueue);
     destroy_workqueue(rmi4_data->rb_workqueue);
-#ifdef FB_RESUME_WORK_QUEUE
-    cancel_delayed_work_sync(&rmi4_data->pm_work);
-    flush_workqueue(rmi4_data->pm_workqueue);
-    destroy_workqueue(rmi4_data->pm_workqueue);
-
-    wakeup_source_unregister(rmi4_data->ws);
-
-#endif
     for (attr_count = 0; attr_count < ARRAY_SIZE(attrs); attr_count++)
     {
         sysfs_remove_file(&rmi4_data->input_dev->dev.kobj,
@@ -4878,11 +4892,9 @@ static int synaptics_rmi4_remove(struct platform_device *pdev)
         kobject_put(rmi4_data->board_prop_dir);
     }
 
+	if (rmi4_data->wakeup_gesture_armed)
+		disable_irq_wake(rmi4_data->irq);
     synaptics_rmi4_irq_enable(rmi4_data, false, false);
-
-#ifdef CONFIG_FB
-    msm_drm_unregister_client(&rmi4_data->dsi_panel_notif);
-#endif
 
 #ifdef USE_EARLYSUSPEND
     unregister_early_suspend(&rmi4_data->early_suspend);
@@ -5059,7 +5071,7 @@ static void synaptics_rmi4_wakeup_gesture(struct synaptics_rmi4_data *rmi4_data,
     return;
 }
 
-#ifdef CONFIG_FB
+#ifdef USE_MSM_DRM_NOTIFIER
 // alex.naidis@paranoidandroid.co Advanced scheduling and wakeup tuning - start
 static inline void synaptics_pm_prepare_queuing(struct synaptics_rmi4_data *rmi4_data) {
     /* While this could add significant delay in theory
@@ -5093,15 +5105,11 @@ static int synaptics_rmi4_dsi_panel_notifier_cb(struct notifier_block *self,
         if (blank == MSM_DRM_BLANK_UNBLANK)
         {
             pr_debug("%s: receives EARLY_BLANK:UNBLANK\n", __func__);
-#ifdef FB_RESUME_WORK_QUEUE
             synaptics_pm_prepare_queuing(rmi4_data);
             rmi4_data->fb_ready = true;
             queue_delayed_work(rmi4_data->pm_workqueue,
                                &rmi4_data->pm_work,
                                msecs_to_jiffies(RESUME_WORK_DELAY_MS));
-#else
-            synaptics_rmi4_resume(&rmi4_data->pdev->dev);
-#endif
         }
         else if (blank == MSM_DRM_BLANK_POWERDOWN)
         {
@@ -5121,15 +5129,11 @@ static int synaptics_rmi4_dsi_panel_notifier_cb(struct notifier_block *self,
         if (blank == MSM_DRM_BLANK_POWERDOWN)
         {
             pr_debug("%s: receives BLANK:POWERDOWN\n", __func__);
-#ifdef FB_RESUME_WORK_QUEUE
             synaptics_pm_prepare_queuing(rmi4_data);
             rmi4_data->fb_ready = false;
             queue_delayed_work(rmi4_data->pm_workqueue,
                                &rmi4_data->pm_work,
                                msecs_to_jiffies(SUSPEND_WORK_DELAY_MS));
-#else
-            synaptics_rmi4_suspend(&rmi4_data->pdev->dev);
-#endif
         }
         else if (blank == MSM_DRM_BLANK_UNBLANK)
         {
@@ -5243,23 +5247,25 @@ static int synaptics_rmi4_suspend(struct device *dev)
 {
     struct synaptics_rmi4_exp_fhandler *exp_fhandler;
     struct synaptics_rmi4_data *rmi4_data = dev_get_drvdata(dev);
+	int retval;
 
-    if (rmi4_data->stay_awake)
-        return 0;
+	if (rmi4_data->stay_awake || rmi4_data->suspend ||
+	    rmi4_data->wakeup_gesture_armed)
+		return 0;
 
-    if (rmi4_data->enable_wakeup_gesture)
-    {
-        synaptics_rmi4_wakeup_gesture(rmi4_data, true);
-        enable_irq_wake(rmi4_data->irq);
-        goto exit;
-    }
+	if (rmi4_data->enable_wakeup_gesture) {
+		retval = enable_irq_wake(rmi4_data->irq);
+		if (!retval) {
+			synaptics_rmi4_wakeup_gesture(rmi4_data, true);
+			rmi4_data->wakeup_gesture_armed = true;
+			goto exit;
+		}
+		dev_warn(dev, "Failed to enable gesture IRQ wake: %d\n", retval);
+	}
 
-    if (!rmi4_data->suspend)
-    {
-        synaptics_rmi4_irq_enable(rmi4_data, false, false);
-        synaptics_rmi4_sleep_enable(rmi4_data, true);
-        synaptics_rmi4_power_off();
-    }
+	synaptics_rmi4_irq_enable(rmi4_data, false, false);
+	synaptics_rmi4_sleep_enable(rmi4_data, true);
+	synaptics_rmi4_power_off(rmi4_data);
 
 exit:
     mutex_lock(&exp_data.mutex);
@@ -5285,15 +5291,16 @@ static int synaptics_rmi4_resume(struct device *dev)
     struct synaptics_rmi4_exp_fhandler *exp_fhandler;
     struct synaptics_rmi4_data *rmi4_data = dev_get_drvdata(dev);
 
-    if (rmi4_data->stay_awake)
-        return 0;
+	if (rmi4_data->stay_awake ||
+	    (!rmi4_data->suspend && !rmi4_data->wakeup_gesture_armed))
+		return 0;
 
     synaptics_rmi4_free_fingers(rmi4_data);
 
-    if (rmi4_data->enable_wakeup_gesture)
-    {
-        synaptics_rmi4_wakeup_gesture(rmi4_data, false);
-        disable_irq_wake(rmi4_data->irq);
+	if (rmi4_data->wakeup_gesture_armed) {
+		synaptics_rmi4_wakeup_gesture(rmi4_data, false);
+		disable_irq_wake(rmi4_data->irq);
+		rmi4_data->wakeup_gesture_armed = false;
 #ifndef FIH_RESET_MUTEX_DEADLOCK_WORKAROUND
         retval = synaptics_rmi4_resume_reset_device(rmi4_data);
         if (retval < 0)
@@ -5306,7 +5313,7 @@ static int synaptics_rmi4_resume(struct device *dev)
         goto exit;
     }
 
-    synaptics_rmi4_power_on();
+	synaptics_rmi4_power_on(rmi4_data);
 
     rmi4_data->current_page = MASK_8BIT;
 
@@ -5329,7 +5336,7 @@ exit:
 }
 
 // alex.naidis@paranoidandroid.co Advanced scheduling and wakeup tuning - start
-#ifdef FB_RESUME_WORK_QUEUE
+#ifdef USE_MSM_DRM_NOTIFIER
 static void synaptics_rmi4_handle_pm(struct work_struct *work)
 {
     struct delayed_work *delayed_work =
@@ -5354,7 +5361,7 @@ static void synaptics_rmi4_handle_pm(struct work_struct *work)
 #ifdef CONFIG_PM
 static const struct dev_pm_ops synaptics_rmi4_dev_pm_ops =
 {
-#ifndef CONFIG_FB
+#ifndef USE_MSM_DRM_NOTIFIER
     .suspend = synaptics_rmi4_suspend,
     .resume = synaptics_rmi4_resume,
 #endif
