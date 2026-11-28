@@ -23,19 +23,13 @@
 #include "sdm845-mtp-rc2.dtsi"
 #include "../../qcom/sdm845-audio-overlay.dtsi"
 
-#include "sdm845-fih-info_rc2-pre-evt.dtsi"
-#include "sdm845-v2-mtp-overlay_rc2-pre-evt.dtsi"
+#include "sdm845-fih-info_rc2-pvt.dtsi"
+#include "sdm845-v2.1-mtp-overlay_rc2-evt1.dtsi"
 
 / {
-	model = "Qualcomm Technologies, Inc. SDM845 v2 MTP, Overlay, RC2 PRE-EVT";
+	model = "Qualcomm Technologies, Inc. SDM845 v2.1 MTP, Overlay, RC2 PVT";
 	compatible = "qcom,sdm845-mtp", "qcom,sdm845", "qcom,mtp";
-	qcom,msm-id = <321 0x20000>;
+	qcom,msm-id = <321 0x20001>;
 	qcom,board-id = <8 0>;
-	fih,hw-id = <2 0 0>;
-};
-
-&sde_dsi {
-	qcom,dsi-default-panel = <&dsi_nt36830_wqhd_dualdsi_cmd>;
-	pinctrl-0 = <>;
-	pinctrl-1 = <>;
+	fih,hw-id = <2 4 0>;
 };
