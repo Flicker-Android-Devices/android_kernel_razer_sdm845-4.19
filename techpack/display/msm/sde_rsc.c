@@ -359,6 +359,7 @@ static u32 sde_rsc_timer_calculate(struct sde_rsc_priv *rsc,
 
 	pdc_backoff_time_ns *= pdc_jitter;
 	pdc_backoff_time_ns = div_u64(pdc_backoff_time_ns, 100);
+	pdc_backoff_time_ns = div_u64(pdc_backoff_time_ns, cxo_period_ns);
 	rsc->timer_config.pdc_backoff_time_ns = (u32) pdc_backoff_time_ns;
 
 	rsc_mode_threshold_time_ns =
