@@ -995,7 +995,7 @@ static struct msm_vidc_codec_capability sdm845_capabilities[] = {
 	                            V4L2_MPEG_VIDEO_HEVC_LEVEL_6, 1,
 	                            V4L2_MPEG_VIDEO_HEVC_LEVEL_5},
 	{CAP_VP9_LEVEL, DEC, VP9, V4L2_MPEG_VIDC_VIDEO_VP9_LEVEL_UNUSED,
-	                            V4L2_MPEG_VIDC_VIDEO_VP9_LEVEL_51, 1,
+				    V4L2_MPEG_VIDC_VIDEO_VP9_LEVEL_6, 1,
 	                            V4L2_MPEG_VIDC_VIDEO_VP9_LEVEL_51},
 };
 
